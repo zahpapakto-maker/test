@@ -1,6 +1,19 @@
-const SAVE_KEY = "ful_shelter_save_v1";
-const TOTAL_STAFF = 235;
-const CIVILIANS = 85;
+const SAVE_KEY = "ful_shelter_save_v2";
+const BASE_STAFF = 235;
+const BASE_CIVILIANS = 85;
+
+const DIFFICULTIES = {
+  calm: { id: "calm", label: "СПОКОЙНЫЙ", drainMult: 0.65, incMult: 1.45, riskMod: -8 },
+  normal: { id: "normal", label: "ОБЫЧНЫЙ", drainMult: 1.0, incMult: 1.0, riskMod: 0 },
+  hardcore: { id: "hardcore", label: "ХАРДКОР", drainMult: 1.45, incMult: 0.68, riskMod: 12 }
+};
+
+const SEASONS = [
+  { id: "normal", label: "ШТАТНЫЙ РЕЖИМ", powerDrain: 1.0, waterDrain: 1.0, foodDrain: 1.0 },
+  { id: "dust", label: "ПЫЛЕВАЯ БУРЯ", powerDrain: 1.25, waterDrain: 1.2, foodDrain: 1.0 },
+  { id: "frost", label: "МОРОЗ НА ПОВЕРХНОСТИ", powerDrain: 1.35, waterDrain: 1.0, foodDrain: 1.15 },
+  { id: "influx", label: "ПРИТОК БЕЖЕНЦЕВ", powerDrain: 1.05, waterDrain: 1.25, foodDrain: 1.3 }
+];
 
 const ROOM_DEFS = [
   {
@@ -53,7 +66,7 @@ const ROOM_DEFS = [
     baseOutput: 14,
     cycleSec: 12,
     initStaff: 40,
-    desc: "Переработка лома для улучшений и ремонта."
+    desc: "Переработка лома для улучшений и стройки."
   },
   {
     id: "medbay",
@@ -83,87 +96,94 @@ const ROOM_DEFS = [
   }
 ];
 
+const BUILD_BLUEPRINTS = [
+  { id: "aux_gen", name: "Резервный генератор", cost: 35, effect: "+12% к выработке Энергии и -10% к её расходу" },
+  { id: "depot5", name: "Склад № 5", cost: 30, effect: "+25% к добыче Деталей+ в цехах и вылазках" },
+  { id: "biolab", name: "Биолаборатория", cost: 40, effect: "+20% к выработке Воды и Пайков" },
+  { id: "quarters", name: "Жилой отсек", cost: 35, effect: "+25 к резерву смен и пассивный рост Морали" }
+];
+
 const INCIDENT_POOL = [
   {
     roomId: "reactor",
     title: "Сбой клапана теплообменника",
-    text: "На ярусе -4 падает давление. Техник уверяет, что успел бы перекрыть вентиль за 5 секунд, если бы время остановилось.",
-    drain: { power: 2.4 },
+    text: "На ярусе -4 падает давление. Нужен срочный ремонт магистрали.",
+    drain: { power: 2.3 },
     fixCostParts: 6,
     fixCostMeds: 0,
-    rewardText: "Клапан затянут на совесть. Подачу энергии выровняли."
+    rewardText: "Клапан затянут, подача энергии выровнена."
   },
   {
     roomId: "water",
     title: "Засор угольной кассеты",
-    text: "В магистраль пошла пыль с верхнего забора. Давление воды и чистота воздуха проседают.",
-    drain: { water: 2.2, morale: 0.9 },
+    text: "В контур пошла пыль с верхнего забора. Давление воды проседает.",
+    drain: { water: 2.1, morale: 0.8 },
     fixCostParts: 5,
     fixCostMeds: 0,
-    rewardText: "Кассета заменена, контур фильтрации снова в норме."
+    rewardText: "Кассета заменена, фильтрация в норме."
   },
   {
     roomId: "hydro",
-    title: "Пропавший сэндвич в столовой",
-    text: "Кто-то утащил бумажный пакет с обедом дежурного. Половина смены ищет «тихого сотрудника» вместо работы.",
-    drain: { food: 1.5, morale: 1.8 },
-    fixCostParts: 0,
-    fixCostMeds: 1,
-    rewardText: "Инцидент замяли дополнительным пайком. Все хотят просто жить спокойно."
+    title: "Перебой фитоламп",
+    text: "На ярусе -3 выбило блок питания оранжереи. Часть урожая под угрозой.",
+    drain: { food: 1.9, morale: 1.1 },
+    fixCostParts: 5,
+    fixCostMeds: 0,
+    rewardText: "Лампы переподключены на резервную линию."
   },
   {
     roomId: "workshop",
-    title: "Радтараканы у вентиляции",
-    text: "Из технического колодца выползли крупные радтараканы и грызут изоляцию станков.",
-    drain: { power: 1.4, morale: 1.3 },
+    title: "Утечка смазки и искрение",
+    text: "В ремонтном цехе заклинил пресс, сработали датчики задымления.",
+    drain: { power: 1.4, morale: 1.2 },
     fixCostParts: 4,
     fixCostMeds: 1,
-    rewardText: "Решётку заварили, вредителей зачистили."
+    rewardText: "Станок обесточен и очищен, смена вернулась к работе."
   },
   {
     roomId: "medbay",
-    title: "Странный наконечник стрелы",
-    text: "В медблок принесли древний металлический наконечник из старого ящика. У двоих санитаров резко поднялась температура.",
-    drain: { morale: 1.4 },
+    title: "Сезонная вспышка простуды",
+    text: "Из-за перепада влажности в вентиляции в медблок поступила группа техников.",
+    drain: { morale: 1.6 },
     fixCostParts: 0,
     fixCostMeds: 2,
-    rewardText: "Пациенты стабилизированы, артефакт убран в свинцовый контейнер."
+    rewardText: "Сотрудники пролечены, карантин снят."
   },
   {
     roomId: "security",
-    title: "Поток бедствий у Шлюза-01",
-    text: "Стоило караулу попытаться отследить старый силуэт на камерах периметра, как заклинило замок и сорвало кабель.",
-    drain: { power: 1.6, morale: 1.4 },
+    title: "Сбой гидравлики Шлюза-01",
+    text: "Внешний привод замка не доходит до фиксатора, автоматика подняла тревогу.",
+    drain: { power: 1.5, morale: 1.3 },
     fixCostParts: 7,
     fixCostMeds: 0,
-    rewardText: "Камеры перевели в пассивный режим — череда нелепых поломок прекратилась."
+    rewardText: "Привод смазан и откалиброван, периметр герметичен."
   }
 ];
 
 const EXPEDITION_LOGS = [
   {
     place: "Окрестности посольства в Сциуле",
-    parts: [14, 24],
+    parts: [16, 26],
     meds: [2, 5],
-    note: "Отряд вынес ящик довоенных реле и пару нетронутых Стимуляторов. Радскорпионов обошли по руинам метро."
+    note: "Отряд вынес ящик довоенных реле и пару нетронутых Стимуляторов."
   },
   {
     place: "Руины автостроительного завода",
-    parts: [18, 30],
+    parts: [20, 32],
     meds: [1, 3],
     note: "Сняли исправные подшипники и сервоприводы с разбитого Протектрона."
   },
   {
     place: "Заброшенный логистический хаб",
-    parts: [12, 20],
+    parts: [14, 22],
     meds: [3, 6],
-    note: "В уцелевшем медконтейнере нашлись Антирадин и консервы. Рейдеры прошли в двух кварталах южнее."
+    note: "В уцелевшем медконтейнере нашлись Антирадин и консервы."
   },
   {
     place: "Старая телебашня и пригород",
-    parts: [16, 26],
+    parts: [18, 28],
     meds: [2, 4],
-    note: "Нашли катушки связи и странную старую кассету с подписью «Морио-99.9» — отдали в архив."
+    note: "Нашли катушки связи, кабели и запасные лампы для терминалов."
   }
 ];
 
@@ -180,6 +200,7 @@ export class ShelterSimulator {
     this.mount = mount;
     this.onSound = options.onSound || (() => {});
     this.onUpdateProgress = options.onUpdateProgress || (() => {});
+    this.onExpeditionChange = options.onExpeditionChange || (() => {});
     this.isValentineMode = Boolean(options.isValentineMode);
     this.timerId = null;
     this.speed = 1;
@@ -189,7 +210,7 @@ export class ShelterSimulator {
     this.mount.addEventListener("click", this._handleClick);
   }
 
-  _defaultState() {
+  _defaultState(prestige = 0) {
     const rooms = {};
     ROOM_DEFS.forEach((def) => {
       rooms[def.id] = {
@@ -203,20 +224,29 @@ export class ShelterSimulator {
     });
 
     return {
+      difficulty: "normal",
+      prestige,
+      seasonIdx: 0,
       cycle: 1,
       cycleClock: 0,
-      power: 78,
-      water: 76,
-      food: 74,
-      morale: 75,
-      parts: 42,
-      meds: 8,
+      power: 80,
+      water: 78,
+      food: 76,
+      morale: 76,
+      parts: 45 + prestige * 20,
+      meds: 8 + prestige * 2,
       expedition: null,
       d4cCooldown: 0,
       incidentTimer: 26,
+      slots: [
+        { id: "slot1", code: "3E", state: "rubble", building: null, clearCost: 22 },
+        { id: "slot2", code: "4E", state: "rubble", building: null, clearCost: 28 },
+        { id: "slot3", code: "5E", state: "rubble", building: null, clearCost: 34 },
+        { id: "slot4", code: "2E", state: "rubble", building: null, clearCost: 40 }
+      ],
       logs: [
-        "СИСТЕМА УПРАВЛЕНИЯ ГРК-01 ЗАПУЩЕНА. Штат: 235 сотрудников + 85 гражданских.",
-        "Назначайте смены, собирайте выработку и следите за ЧП на шести ярусах."
+        `СИСТЕМА УПРАВЛЕНИЯ ГРК-01 ЗАПУЩЕНА${prestige > 0 ? ` (РАСШИРЕНИЕ ×${prestige + 1})` : ""}.`,
+        "Назначайте смены, расчищайте завалы для новых отсеков и следите за ЧП."
       ],
       rooms
     };
@@ -227,11 +257,12 @@ export class ShelterSimulator {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return this._defaultState();
       const parsed = JSON.parse(raw);
-      const base = this._defaultState();
+      const base = this._defaultState(parsed.prestige || 0);
       return {
         ...base,
         ...parsed,
-        rooms: { ...base.rooms, ...(parsed.rooms || {}) }
+        rooms: { ...base.rooms, ...(parsed.rooms || {}) },
+        slots: Array.isArray(parsed.slots) && parsed.slots.length === 4 ? parsed.slots : base.slots
       };
     } catch (_) {
       return this._defaultState();
@@ -253,7 +284,20 @@ export class ShelterSimulator {
     const avg = Math.round(
       (this.state.power + this.state.water + this.state.food + this.state.morale) / 4
     );
-    return { cycle: this.state.cycle, avg };
+    return {
+      cycle: this.state.cycle,
+      avg,
+      hasExpedition: Boolean(this.state.expedition),
+      seasonId: SEASONS[this.state.seasonIdx]?.id || "normal"
+    };
+  }
+
+  _countBuilding(id) {
+    return this.state.slots.filter((s) => s.state === "built" && s.building === id).length;
+  }
+
+  _totalStaffPool() {
+    return BASE_STAFF + this._countBuilding("quarters") * 25 + this.state.prestige * 15;
   }
 
   _assignedStaffTotal() {
@@ -263,21 +307,26 @@ export class ShelterSimulator {
   }
 
   _freeStaff() {
-    return Math.max(0, TOTAL_STAFF - this._assignedStaffTotal());
+    return Math.max(0, this._totalStaffPool() - this._assignedStaffTotal());
   }
 
   _roomCapacity(def, room) {
-    return def.baseCap + (room.level - 1) * 15;
+    return def.baseCap + (room.level - 1) * 12;
   }
 
   _upgradeCost(room) {
-    return room.level === 1 ? 30 : room.level === 2 ? 65 : null;
+    return Math.round(28 * Math.pow(1.42, room.level - 1));
   }
 
   _rushRisk(room) {
+    const diff = DIFFICULTIES[this.state.difficulty] || DIFFICULTIES.normal;
     const secStaff = this.state.rooms.security.staff;
     const secBonus = Math.floor(secStaff / 10) * 2;
-    return clamp(18 + room.rushHeat * 14 - secBonus, 10, 78);
+    return clamp(18 + room.rushHeat * 14 - secBonus + diff.riskMod, 8, 82);
+  }
+
+  _canExpand() {
+    return Object.values(this.state.rooms).every((r) => r.level >= 3);
   }
 
   _pushLog(text) {
@@ -291,8 +340,14 @@ export class ShelterSimulator {
     if (!def || !room || !room.ready) return false;
 
     const eff = 0.65 + (room.staff / this._roomCapacity(def, room)) * 0.75;
-    const lvlMult = 1 + (room.level - 1) * 0.42;
-    const amount = Math.max(1, Math.round(def.baseOutput * eff * lvlMult));
+    const lvlMult = 1 + (room.level - 1) * 0.36;
+    const prestigeMult = 1 + this.state.prestige * 0.25;
+    let bMult = 1;
+    if (def.resource === "power") bMult += this._countBuilding("aux_gen") * 0.12;
+    if (def.resource === "parts") bMult += this._countBuilding("depot5") * 0.25;
+    if (def.resource === "water" || def.resource === "food") bMult += this._countBuilding("biolab") * 0.2;
+
+    const amount = Math.max(1, Math.round(def.baseOutput * eff * lvlMult * prestigeMult * bMult));
 
     if (def.resource === "power") this.state.power = clamp(this.state.power + amount, 0, 100);
     else if (def.resource === "water") this.state.water = clamp(this.state.water + amount, 0, 100);
@@ -303,7 +358,7 @@ export class ShelterSimulator {
       this.state.morale = clamp(this.state.morale + 5, 0, 100);
     } else if (def.resource === "defense") {
       this.state.morale = clamp(this.state.morale + 4, 0, 100);
-      this.state.parts += 4;
+      this.state.parts += 4 + room.level;
     }
 
     room.ready = false;
@@ -312,7 +367,7 @@ export class ShelterSimulator {
 
     if (!silent) {
       this.onSound("collect");
-      this._pushLog(`${def.name}: получено +${amount} (${def.resLabel}).`);
+      this._pushLog(`${def.name} (МК-${room.level}): получено +${amount} (${def.resLabel}).`);
       this._saveState();
       this.render();
     }
@@ -336,7 +391,6 @@ export class ShelterSimulator {
     const def = ROOM_DEFS.find((d) => d.id === roomId);
     const room = this.state.rooms[roomId];
     if (!def || !room) return;
-
     const cap = this._roomCapacity(def, room);
     if (delta > 0) {
       const add = Math.min(delta, this._freeStaff(), cap - room.staff);
@@ -347,7 +401,6 @@ export class ShelterSimulator {
       if (sub <= 0) return;
       room.staff -= sub;
     }
-
     this.onSound("click");
     this._saveState();
     this.render();
@@ -358,15 +411,46 @@ export class ShelterSimulator {
     const room = this.state.rooms[roomId];
     if (!def || !room) return;
     const cost = this._upgradeCost(room);
-    if (!cost || this.state.parts < cost) {
+    if (this.state.parts < cost) {
       this.onSound("error");
       return;
     }
-
     this.state.parts -= cost;
     room.level += 1;
     this.onSound("upgrade");
-    this._pushLog(`${def.name} модернизирован до УР. ${room.level} (потрачено ${cost} дет.).`);
+    this._pushLog(`${def.name} модернизирован до МК-${room.level} (−${cost} дет.).`);
+    this._saveState();
+    this.render();
+  }
+
+  _clearSlot(slotId) {
+    const slot = this.state.slots.find((s) => s.id === slotId);
+    if (!slot || slot.state !== "rubble") return;
+    if (this.state.parts < slot.clearCost) {
+      this.onSound("error");
+      return;
+    }
+    this.state.parts -= slot.clearCost;
+    slot.state = "empty";
+    this.onSound("upgrade");
+    this._pushLog(`Сектор ${slot.code} расчищен от завалов (−${slot.clearCost} дет.). Готов к застройке.`);
+    this._saveState();
+    this.render();
+  }
+
+  _buildInSlot(slotId, bpId) {
+    const slot = this.state.slots.find((s) => s.id === slotId);
+    const bp = BUILD_BLUEPRINTS.find((b) => b.id === bpId);
+    if (!slot || slot.state !== "empty" || !bp) return;
+    if (this.state.parts < bp.cost) {
+      this.onSound("error");
+      return;
+    }
+    this.state.parts -= bp.cost;
+    slot.state = "built";
+    slot.building = bp.id;
+    this.onSound("upgrade");
+    this._pushLog(`В секторе ${slot.code} построен модуль «${bp.name}» (−${bp.cost} дет.).`);
     this._saveState();
     this.render();
   }
@@ -386,15 +470,10 @@ export class ShelterSimulator {
       room.progress = 100;
       room.ready = true;
       this._collectRoom(roomId, true);
-      this.state.parts += 3;
+      this.state.parts += 3 + this.state.prestige;
       this.onSound("collect");
-      if (roomId === "reactor" && Math.random() < 0.35) {
-        this._pushLog("УСКОРЕНИЕ УДАЧНО: инженер настроил турбины по «золотому вращению» (+3 дет.).");
-      } else {
-        this._pushLog(`УСКОРЕНИЕ УДАЧНО (${def.name}): мгновенный выпуск и бонус +3 дет.`);
-      }
+      this._pushLog(`УСКОРЕНИЕ УДАЧНО (${def.name}): мгновенный выпуск и бонус Деталей+.`);
     }
-
     this._saveState();
     this.render();
   }
@@ -406,7 +485,6 @@ export class ShelterSimulator {
       return forcedRoomId ? inc.roomId === forcedRoomId : true;
     });
     if (!candidates.length) return;
-
     const chosen = candidates[Math.floor(Math.random() * candidates.length)];
     this.state.rooms[chosen.roomId].incident = { ...chosen };
     this._pushLog(`ТРЕВОГА [${chosen.title.toUpperCase()}]: ${chosen.text}`);
@@ -416,20 +494,17 @@ export class ShelterSimulator {
     const room = this.state.rooms[roomId];
     if (!room || !room.incident) return;
     const inc = room.incident;
-
     if (this.state.parts < inc.fixCostParts || this.state.meds < inc.fixCostMeds) {
       this.onSound("error");
       this._pushLog(`Не хватает ресурсов для устранения ЧП (${inc.fixCostParts} дет., ${inc.fixCostMeds} преп.).`);
       this.render();
       return;
     }
-
     this.state.parts -= inc.fixCostParts;
     this.state.meds -= inc.fixCostMeds;
     this.state.morale = clamp(this.state.morale + 4, 0, 100);
     this._pushLog(`УСТРАНЕНО: ${inc.rewardText}`);
     room.incident = null;
-
     this.onSound("collect");
     this._saveState();
     this.render();
@@ -441,11 +516,10 @@ export class ShelterSimulator {
     const squad = 10;
     if (secRoom.staff < squad + 10) {
       this.onSound("error");
-      this._pushLog("Для вылазки нужно минимум 20 бойцов в Шлюзе-01 (10 уйдут в рейд, 10 останутся на КПП).");
+      this._pushLog("Для вылазки нужно минимум 20 бойцов в Шлюзе-01.");
       this.render();
       return;
     }
-
     secRoom.staff -= squad;
     const route = EXPEDITION_LOGS[Math.floor(Math.random() * EXPEDITION_LOGS.length)];
     this.state.expedition = {
@@ -454,12 +528,23 @@ export class ShelterSimulator {
       partsRange: route.parts,
       medsRange: route.meds,
       note: route.note,
-      remaining: 24,
-      total: 24
+      remaining: 22,
+      total: 22
     };
-
     this.onSound("switch");
+    this.onExpeditionChange(true);
     this._pushLog(`ШЛЮЗ-01 ОТКРЫТ: отряд (${squad} чел.) ушёл в сектор «${route.place}».`);
+    this._saveState();
+    this.render();
+  }
+
+  _triggerExpansion() {
+    if (!this._canExpand()) return;
+    const nextPrestige = this.state.prestige + 1;
+    const keepDiff = this.state.difficulty;
+    this.state = this._defaultState(nextPrestige);
+    this.state.difficulty = keepDiff;
+    this.onSound("upgrade");
     this._saveState();
     this.render();
   }
@@ -474,7 +559,7 @@ export class ShelterSimulator {
     this.state.d4cCooldown = 45;
     Object.values(this.state.rooms).forEach((r) => { r.incident = null; });
     this.onSound("upgrade");
-    this._pushLog("ПРОТОКОЛ D4C: подтянуты чистые резервы из соседнего контура (+18% ресурсам, +20 дет., все ЧП сняты).");
+    this._pushLog("ПРОТОКОЛ D4C: резервы пополнены (+18% ресурсам, +20 дет., все ЧП сняты).");
     this._saveState();
     this.render();
   }
@@ -482,12 +567,18 @@ export class ShelterSimulator {
   _tick(dtSec) {
     if (this.speed === 0) return;
     const step = dtSec * this.speed;
+    const diff = DIFFICULTIES[this.state.difficulty] || DIFFICULTIES.normal;
+    const season = SEASONS[this.state.seasonIdx] || SEASONS[0];
     let needsFullRender = false;
 
     this.state.cycleClock += step;
     if (this.state.cycleClock >= 15) {
       this.state.cycleClock -= 15;
       this.state.cycle += 1;
+      if (this.state.cycle % 4 === 0) {
+        this.state.seasonIdx = (this.state.seasonIdx + 1) % SEASONS.length;
+        this._pushLog(`ОБСТАНОВКА НА ПОВЕРХНОСТИ: ${SEASONS[this.state.seasonIdx].label}.`);
+      }
       needsFullRender = true;
     }
 
@@ -495,35 +586,34 @@ export class ShelterSimulator {
       this.state.d4cCooldown = Math.max(0, this.state.d4cCooldown - step);
     }
 
+    const genBonus = Math.max(0.65, 1 - this._countBuilding("aux_gen") * 0.1);
     const totalLevels = Object.values(this.state.rooms).reduce((s, r) => s + r.level, 0);
-    this.state.power = clamp(this.state.power - (0.34 + totalLevels * 0.04) * step, 0, 100);
-    this.state.water = clamp(this.state.water - 0.38 * step, 0, 100);
-    this.state.food = clamp(this.state.food - 0.36 * step, 0, 100);
+    this.state.power = clamp(this.state.power - (0.3 + totalLevels * 0.03) * diff.drainMult * season.powerDrain * genBonus * step, 0, 100);
+    this.state.water = clamp(this.state.water - 0.35 * diff.drainMult * season.waterDrain * step, 0, 100);
+    this.state.food = clamp(this.state.food - 0.34 * diff.drainMult * season.foodDrain * step, 0, 100);
 
     const lowCount = [this.state.power, this.state.water, this.state.food].filter((v) => v < 25).length;
     if (lowCount > 0) {
-      this.state.morale = clamp(this.state.morale - lowCount * 0.45 * step, 0, 100);
+      this.state.morale = clamp(this.state.morale - lowCount * 0.42 * diff.drainMult * step, 0, 100);
     } else if (this.state.power > 65 && this.state.water > 65 && this.state.food > 65) {
-      this.state.morale = clamp(this.state.morale + 0.14 * step, 0, 100);
+      this.state.morale = clamp(this.state.morale + (0.14 + this._countBuilding("quarters") * 0.08) * step, 0, 100);
     }
 
     ROOM_DEFS.forEach((def) => {
       const room = this.state.rooms[def.id];
       if (room.incident) {
         const d = room.incident.drain;
-        if (d.power) this.state.power = clamp(this.state.power - d.power * step, 0, 100);
-        if (d.water) this.state.water = clamp(this.state.water - d.water * step, 0, 100);
-        if (d.food) this.state.food = clamp(this.state.food - d.food * step, 0, 100);
-        if (d.morale) this.state.morale = clamp(this.state.morale - d.morale * step, 0, 100);
+        if (d.power) this.state.power = clamp(this.state.power - d.power * diff.drainMult * step, 0, 100);
+        if (d.water) this.state.water = clamp(this.state.water - d.water * diff.drainMult * step, 0, 100);
+        if (d.food) this.state.food = clamp(this.state.food - d.food * diff.drainMult * step, 0, 100);
+        if (d.morale) this.state.morale = clamp(this.state.morale - d.morale * diff.drainMult * step, 0, 100);
         return;
       }
-
       if (room.ready || room.staff <= 0) return;
       const cap = this._roomCapacity(def, room);
       const speedFactor = (0.35 + (room.staff / cap) * 0.95) * (0.7 + (this.state.morale / 100) * 0.45);
       const powerPenalty = def.id !== "reactor" && this.state.power < 15 ? 0.35 : 1;
       room.progress = Math.min(100, room.progress + (100 / def.cycleSec) * speedFactor * powerPenalty * step);
-
       if (room.progress >= 100) {
         room.ready = true;
         needsFullRender = true;
@@ -534,13 +624,15 @@ export class ShelterSimulator {
       this.state.expedition.remaining -= step;
       if (this.state.expedition.remaining <= 0) {
         const exp = this.state.expedition;
-        const foundParts = randInt(exp.partsRange[0], exp.partsRange[1]);
+        const depotMult = 1 + this._countBuilding("depot5") * 0.25;
+        const foundParts = Math.round(randInt(exp.partsRange[0], exp.partsRange[1]) * depotMult);
         const foundMeds = randInt(exp.medsRange[0], exp.medsRange[1]);
         this.state.parts += foundParts;
         this.state.meds += foundMeds;
         this.state.rooms.security.staff += exp.squad;
         this._pushLog(`ВЫЛАЗКА ЗАВЕРШЕНА (${exp.place}): +${foundParts} дет., +${foundMeds} преп. ${exp.note}`);
         this.state.expedition = null;
+        this.onExpeditionChange(false);
         this.onSound("collect");
         needsFullRender = true;
       }
@@ -549,7 +641,7 @@ export class ShelterSimulator {
     this.state.incidentTimer -= step;
     if (this.state.incidentTimer <= 0) {
       const secStaff = this.state.rooms.security.staff;
-      this.state.incidentTimer = randInt(24, 38) + Math.floor(secStaff / 15) * 3;
+      this.state.incidentTimer = Math.round((randInt(24, 38) + Math.floor(secStaff / 15) * 3) * diff.incMult);
       const activeIncidents = Object.values(this.state.rooms).filter((r) => r.incident).length;
       if (activeIncidents < 2) {
         this._triggerIncident();
@@ -560,19 +652,17 @@ export class ShelterSimulator {
 
     this._saveState();
     this.onUpdateProgress(this.getSummary());
-
     if (needsFullRender) this.render();
     else this._updateLiveBars();
   }
 
   _updateLiveBars() {
-    const meters = [
+    [
       ["power", this.state.power],
       ["water", this.state.water],
       ["food", this.state.food],
       ["morale", this.state.morale]
-    ];
-    meters.forEach(([key, val]) => {
+    ].forEach(([key, val]) => {
       const rounded = Math.round(val);
       const valEl = this.mount.querySelector(`[data-sh-val="${key}"]`);
       const barEl = this.mount.querySelector(`[data-sh-bar="${key}"]`);
@@ -584,9 +674,8 @@ export class ShelterSimulator {
     });
 
     ROOM_DEFS.forEach((def) => {
-      const room = this.state.rooms[def.id];
       const pEl = this.mount.querySelector(`[data-sh-prog="${def.id}"]`);
-      if (pEl) pEl.style.width = `${Math.round(room.progress)}%`;
+      if (pEl) pEl.style.width = `${Math.round(this.state.rooms[def.id].progress)}%`;
     });
 
     const expEl = this.mount.querySelector("[data-sh-exp]");
@@ -605,6 +694,12 @@ export class ShelterSimulator {
       this.speed = Number(btn.dataset.shSpeed);
       this.onSound("switch");
       this.render();
+    } else if (act === "diff") {
+      this.state.difficulty = btn.dataset.shDiff;
+      this.onSound("switch");
+      this._pushLog(`СЛОЖНОСТЬ ИЗМЕНЕНА: ${DIFFICULTIES[this.state.difficulty].label}.`);
+      this._saveState();
+      this.render();
     } else if (act === "collect") {
       this._collectRoom(roomId);
     } else if (act === "collect-all") {
@@ -617,13 +712,20 @@ export class ShelterSimulator {
       this._rushRoom(roomId);
     } else if (act === "fix") {
       this._resolveIncident(roomId);
+    } else if (act === "clear-slot") {
+      this._clearSlot(btn.dataset.shSlot);
+    } else if (act === "build-slot") {
+      this._buildInSlot(btn.dataset.shSlot, btn.dataset.shBp);
     } else if (act === "expedition") {
       this._startExpedition();
+    } else if (act === "expand") {
+      this._triggerExpansion();
     } else if (act === "d4c") {
       this._triggerValentineProtocol();
     } else if (act === "reset") {
-      this.state = this._defaultState();
+      this.state = this._defaultState(0);
       this._saveState();
+      this.onExpeditionChange(false);
       this.onSound("switch");
       this.render();
     }
@@ -633,6 +735,7 @@ export class ShelterSimulator {
     const s = this.state;
     const free = this._freeStaff();
     const readyCount = Object.values(s.rooms).filter((r) => r.ready).length;
+    const season = SEASONS[s.seasonIdx] || SEASONS[0];
 
     const topMeters = [
       { id: "power", label: "ЭНЕРГИЯ", val: Math.round(s.power) },
@@ -662,14 +765,12 @@ export class ShelterSimulator {
         <article class="sh-room ${r.incident ? "is-alert" : ""} ${r.ready ? "is-ready" : ""}">
           <div class="sh-room-head">
             <div>
-              <span class="sh-room-code">[${def.code}] ${def.floor} • УР.${r.level}</span>
+              <span class="sh-room-code">[${def.code}] ${def.floor} • МК-${r.level}</span>
               <h3>${def.name}</h3>
             </div>
             <span class="sh-room-res">${def.resLabel}</span>
           </div>
-
           <div class="sh-room-desc">${def.desc}</div>
-
           <div class="sh-staff-row">
             <span>СМЕНА: <strong>${r.staff} / ${cap}</strong></span>
             <div class="sh-staff-btns">
@@ -677,31 +778,54 @@ export class ShelterSimulator {
               <button type="button" class="sh-mini" data-sh-act="staff" data-sh-room="${def.id}" data-sh-delta="5">+5</button>
             </div>
           </div>
-
-          <div class="sh-prog-track">
-            <div class="sh-prog-fill" data-sh-prog="${def.id}" style="width:${Math.round(r.progress)}%"></div>
-          </div>
-
+          <div class="sh-prog-track"><div class="sh-prog-fill" data-sh-prog="${def.id}" style="width:${Math.round(r.progress)}%"></div></div>
           ${incidentHtml}
-
           <div class="sh-room-actions">
             ${
               r.ready
                 ? `<button type="button" class="sh-btn sh-btn-collect" data-sh-act="collect" data-sh-room="${def.id}">СОБРАТЬ</button>`
                 : `<button type="button" class="sh-btn" data-sh-act="rush" data-sh-room="${def.id}" ${r.incident || r.staff === 0 ? "disabled" : ""}>УСКОРИТЬ (${risk}%)</button>`
             }
-            ${
-              upgCost
-                ? `<button type="button" class="sh-btn" data-sh-act="upgrade" data-sh-room="${def.id}" ${s.parts < upgCost ? "disabled" : ""}>УР.${r.level + 1} (${upgCost} дет.)</button>`
-                : `<span class="sh-max-tag">МАКС. УР.</span>`
-            }
+            <button type="button" class="sh-btn" data-sh-act="upgrade" data-sh-room="${def.id}" ${s.parts < upgCost ? "disabled" : ""}>МК-${r.level + 1} (${upgCost} дет.)</button>
           </div>
         </article>`;
     }).join("");
 
+    const slotsHtml = s.slots.map((slot) => {
+      if (slot.state === "rubble") {
+        return `
+          <div class="sh-slot is-rubble">
+            <div class="sh-slot-head"><strong>[${slot.code}] ЗАВАЛЕННЫЙ ОТСЕК</strong><span>ПОРОДА</span></div>
+            <p>Расчистите завал, чтобы построить дополнительный модуль бункера.</p>
+            <button type="button" class="sh-btn" data-sh-act="clear-slot" data-sh-slot="${slot.id}" ${s.parts < slot.clearCost ? "disabled" : ""}>РАСЧИСТИТЬ (${slot.clearCost} дет.)</button>
+          </div>`;
+      }
+      if (slot.state === "empty") {
+        return `
+          <div class="sh-slot is-empty">
+            <div class="sh-slot-head"><strong>[${slot.code}] СВОБОДНАЯ ЯЧЕЙКА</strong><span>СТРОЙКА</span></div>
+            <div class="sh-bp-grid">
+              ${BUILD_BLUEPRINTS.map(
+                (bp) => `<button type="button" class="sh-btn" title="${bp.effect}" data-sh-act="build-slot" data-sh-slot="${slot.id}" data-sh-bp="${bp.id}" ${s.parts < bp.cost ? "disabled" : ""}>${bp.name} (${bp.cost})</button>`
+              ).join("")}
+            </div>
+          </div>`;
+      }
+      const bp = BUILD_BLUEPRINTS.find((b) => b.id === slot.building);
+      return `
+        <div class="sh-slot is-built">
+          <div class="sh-slot-head"><strong>[${slot.code}] ${bp ? bp.name.toUpperCase() : "МОДУЛЬ"}</strong><span>АКТИВЕН</span></div>
+          <p>${bp ? bp.effect : ""}</p>
+        </div>`;
+    }).join("");
+
     const expHtml = s.expedition
       ? `<span class="sh-exp-status" data-sh-exp>В ПУТИ (${s.expedition.place}): ${Math.ceil(s.expedition.remaining)} СЕК.</span>`
-      : `<button type="button" class="sh-btn sh-btn-collect" data-sh-act="expedition">ВЫЛАЗКА НА ПОВЕРХНОСТЬ (10 БОЙЦОВ)</button>`;
+      : `<button type="button" class="sh-btn sh-btn-collect" data-sh-act="expedition">ВЫЛАЗКА (10 БОЙЦОВ)</button>`;
+
+    const expandBtn = this._canExpand()
+      ? `<button type="button" class="sh-btn sh-btn-gold" data-sh-act="expand">РАСШИРЕНИЕ ×${s.prestige + 2}</button>`
+      : "";
 
     const d4cBtn = this.isValentineMode
       ? `<button type="button" class="sh-btn sh-btn-gold" data-sh-act="d4c" ${s.d4cCooldown > 0 ? "disabled" : ""}>${
@@ -725,9 +849,11 @@ export class ShelterSimulator {
 
         <div class="sh-stock-row">
           <span>ЦИКЛ: <strong>${s.cycle}</strong></span>
+          <span>ОБСТАНОВКА: <strong>${season.label}</strong></span>
           <span>ДЕТАЛИ+: <strong>${s.parts}</strong></span>
           <span>ПРЕПАРАТЫ: <strong>${s.meds}</strong></span>
-          <span>РЕЗЕРВ СМЕН: <strong>${free}</strong> (ГРАЖД.: ${CIVILIANS})</span>
+          <span>РЕЗЕРВ: <strong>${free}</strong> (ГРАЖД.: ${BASE_CIVILIANS})</span>
+          ${s.prestige > 0 ? `<span>БОНУС: <strong>+${s.prestige * 25}%</strong></span>` : ""}
         </div>
 
         <div class="sh-toolbar">
@@ -735,10 +861,16 @@ export class ShelterSimulator {
             <button type="button" class="sh-btn ${this.speed === 0 ? "is-active" : ""}" data-sh-act="speed" data-sh-speed="0">ПАУЗА</button>
             <button type="button" class="sh-btn ${this.speed === 1 ? "is-active" : ""}" data-sh-act="speed" data-sh-speed="1">1×</button>
             <button type="button" class="sh-btn ${this.speed === 2 ? "is-active" : ""}" data-sh-act="speed" data-sh-speed="2">2×</button>
+            ${Object.values(DIFFICULTIES)
+              .map(
+                (d) => `<button type="button" class="sh-btn ${s.difficulty === d.id ? "is-active" : ""}" data-sh-act="diff" data-sh-diff="${d.id}">${d.label}</button>`
+              )
+              .join("")}
           </div>
           <div class="sh-action-group">
             <button type="button" class="sh-btn ${readyCount > 0 ? "sh-btn-collect" : ""}" data-sh-act="collect-all" ${readyCount === 0 ? "disabled" : ""}>СОБРАТЬ ВСЁ (${readyCount})</button>
             ${expHtml}
+            ${expandBtn}
             ${d4cBtn}
             <button type="button" class="sh-btn" data-sh-act="reset">СБРОС</button>
           </div>
@@ -746,12 +878,14 @@ export class ShelterSimulator {
       </div>
 
       <div class="sh-main-grid">
-        <div class="sh-rooms-grid">${roomsHtml}</div>
+        <div class="sh-left-col">
+          <div class="sh-rooms-grid">${roomsHtml}</div>
+          <div class="sh-build-title">СТРОИТЕЛЬСТВО И РАСШИРЕНИЕ ОТСЕКОВ</div>
+          <div class="sh-slots-grid">${slotsHtml}</div>
+        </div>
         <aside class="sh-log-pane">
           <div class="sh-log-title">ЖУРНАЛ ОПЕРАТИВНОЙ СМЕНЫ ГРК-01</div>
-          <div class="sh-log-list">
-            ${s.logs.map((line) => `<div class="sh-log-item">${line}</div>`).join("")}
-          </div>
+          <div class="sh-log-list">${s.logs.map((line) => `<div class="sh-log-item">${line}</div>`).join("")}</div>
         </aside>
       </div>
     `;

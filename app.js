@@ -15,7 +15,11 @@ import {
   HACK_WORD_POOL,
   SECRET_RADIO_SIGNAL,
   VALENTINE_NOTE,
-  OVERLOAD_EFFECTS
+  OVERLOAD_EFFECTS,
+  SURFACE_DOSSIER,
+  OVERLOAD_ENDINGS,
+  DISPATCH_CRISIS_ENDINGS,
+  DISPATCH_COMPROMISES
 } from "./data.js";
 import { CrtShaderOverlay } from "./shaders.js";
 import { DeskScene3D, BunkerMap3D } from "./scene3d.js";
@@ -58,6 +62,11 @@ const state = {
   reactorScenarioIdx: 0,
   reactorValues: {},
   reactorCompleted: new Set(JSON.parse(sessionStorage.getItem("ful_reactor_done") || "[]")),
+  reactorSavedProfiles: JSON.parse(sessionStorage.getItem("ful_reactor_profiles") || "{}"),
+  activeHazardIds: [],
+  reactorScopeAnimId: null,
+  reactorScopePhase: 0,
+  expeditionActive: false,
   dispatchIdx: 0,
   dispatchMetrics: {},
   dispatchLastDelta: null,
@@ -102,6 +111,13 @@ function resetDispatchState() {
 function initReactorValues(scenarioIdx) {
   const scen = REACTOR_CONFIG.scenarios[scenarioIdx];
   state.reactorScenarioIdx = scenarioIdx;
+
+  const saved = state.reactorSavedProfiles[scen.id];
+  if (saved) {
+    state.reactorValues = { ...saved };
+    return;
+  }
+
   state.reactorValues = {};
   REACTOR_CONFIG.circuits.forEach((c) => { state.reactorValues[c.id] = c.initial; });
   if (scen.maxPower < 100) {
@@ -116,11 +132,16 @@ initReactorValues(0);
 class BunkerAudio {
   constructor() {
     this.ctx = null;
+    this.noiseBuffer = null;
     this.ambientNodes = null;
-    this.radioStatic = null;
+    this.musicNodes = null;
     this.musicTimer = null;
     this.musicStep = 0;
-    this.bgmEl = $("custom-bgm");
+    this.radioStatic = null;
+    this.radioMusicTimer = null;
+    this.radioMusicStep = 0;
+    this.radioActiveSigId = null;
+    this.radioStrength = 0;
   }
 
   ensure() {
@@ -129,6 +150,13 @@ class BunkerAudio {
       if (Ctx) this.ctx = new Ctx();
     }
     if (this.ctx && this.ctx.state === "suspended") this.ctx.resume();
+    if (this.ctx && !this.noiseBuffer) {
+      const len = this.ctx.sampleRate * 2;
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      this.noiseBuffer = buf;
+    }
     return this.ctx;
   }
 
@@ -139,25 +167,20 @@ class BunkerAudio {
 
     const humOsc = ctx.createOscillator();
     humOsc.type = "sine";
-    humOsc.frequency.value = 54;
+    humOsc.frequency.value = 52;
     const humGain = ctx.createGain();
-    humGain.gain.value = 0.022;
-
-    const bufSize = ctx.sampleRate * 2;
-    const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
-    const ch = noiseBuf.getChannelData(0);
-    for (let i = 0; i < bufSize; i++) ch[i] = Math.random() * 2 - 1;
+    humGain.gain.value = 0.02;
 
     const ventSrc = ctx.createBufferSource();
-    ventSrc.buffer = noiseBuf;
+    ventSrc.buffer = this.noiseBuffer;
     ventSrc.loop = true;
 
     const ventFilter = ctx.createBiquadFilter();
     ventFilter.type = "lowpass";
-    ventFilter.frequency.value = 210;
+    ventFilter.frequency.value = 185;
 
     const ventGain = ctx.createGain();
-    ventGain.gain.value = 0.026;
+    ventGain.gain.value = 0.024;
 
     humOsc.connect(humGain).connect(ctx.destination);
     ventSrc.connect(ventFilter).connect(ventGain).connect(ctx.destination);
@@ -175,63 +198,97 @@ class BunkerAudio {
     this.ambientNodes = null;
   }
 
-  async startMusic() {
-    if (!state.soundEnabled || !state.musicEnabled) return;
-    if (this.bgmEl) {
-      try {
-        this.bgmEl.volume = 0.35;
-        await this.bgmEl.play();
-        return;
-      } catch (_) {}
-    }
-    this._startSynthMusic();
-  }
+  startMusic() {
+    if (!state.soundEnabled || !state.musicEnabled || this.musicTimer) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
 
-  _startSynthMusic() {
-    if (this.musicTimer) return;
-    const chords = [
-      [146.83, 220.0, 261.63, 329.63],
-      [116.54, 174.61, 220.0, 293.66],
-      [130.81, 196.0, 233.08, 293.66],
-      [110.0, 164.81, 220.0, 277.18]
+    const droneA = ctx.createOscillator();
+    const droneB = ctx.createOscillator();
+    droneA.type = "sine";
+    droneB.type = "triangle";
+    droneA.frequency.value = 55;
+    droneB.frequency.value = 55.4;
+
+    const droneFilter = ctx.createBiquadFilter();
+    droneFilter.type = "lowpass";
+    droneFilter.frequency.value = 135;
+
+    const droneGain = ctx.createGain();
+    droneGain.gain.value = 0.026;
+
+    droneA.connect(droneFilter);
+    droneB.connect(droneFilter);
+    droneFilter.connect(droneGain).connect(ctx.destination);
+    droneA.start();
+    droneB.start();
+    this.musicNodes = { droneA, droneB };
+
+    const progressions = [
+      [110.0, 164.81, 220.0, 261.63],
+      [98.0, 146.83, 196.0, 233.08],
+      [87.31, 130.81, 174.61, 220.0],
+      [82.41, 123.47, 164.81, 196.0]
     ];
 
-    const playChord = () => {
+    const triggerPad = () => {
       if (!state.soundEnabled || !state.musicEnabled) return;
-      const ctx = this.ensure();
-      if (!ctx) return;
-      const now = ctx.currentTime;
-      const notes = chords[this.musicStep % chords.length];
+      const c = this.ensure();
+      if (!c) return;
+      const now = c.currentTime;
+      const chord = progressions[this.musicStep % progressions.length];
       this.musicStep += 1;
 
-      const filter = ctx.createBiquadFilter();
+      const filter = c.createBiquadFilter();
       filter.type = "lowpass";
-      filter.frequency.value = 480;
-      filter.connect(ctx.destination);
+      filter.frequency.setValueAtTime(190, now);
+      filter.frequency.linearRampToValueAtTime(460, now + 2.2);
+      filter.frequency.exponentialRampToValueAtTime(170, now + 5.2);
+      filter.connect(c.destination);
 
-      notes.forEach((freq, i) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = i === 0 ? "triangle" : "sine";
+      chord.forEach((freq, idx) => {
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = idx === 0 ? "triangle" : "sine";
         osc.frequency.value = freq;
+        osc.detune.value = (idx % 2 ? 1 : -1) * 4;
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(i === 0 ? 0.032 : 0.016, now + 0.8);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 3.4);
+        gain.gain.linearRampToValueAtTime(idx === 0 ? 0.026 : 0.013, now + 1.6);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 5.3);
         osc.connect(gain).connect(filter);
         osc.start(now);
-        osc.stop(now + 3.5);
+        osc.stop(now + 5.4);
       });
+
+      if (this.musicStep % 2 === 0) {
+        const ping = c.createOscillator();
+        const pGain = c.createGain();
+        const pFilt = c.createBiquadFilter();
+        pFilt.type = "bandpass";
+        pFilt.frequency.value = 640;
+        pFilt.Q.value = 4;
+        ping.type = "sine";
+        ping.frequency.value = chord[chord.length - 1] * 2;
+        pGain.gain.setValueAtTime(0.0001, now + 1.8);
+        pGain.gain.linearRampToValueAtTime(0.012, now + 1.9);
+        pGain.gain.exponentialRampToValueAtTime(0.0001, now + 3.7);
+        ping.connect(pFilt).connect(pGain).connect(c.destination);
+        ping.start(now + 1.8);
+        ping.stop(now + 3.8);
+      }
     };
 
-    playChord();
-    this.musicTimer = setInterval(playChord, 3300);
+    triggerPad();
+    this.musicTimer = setInterval(triggerPad, 4400);
   }
 
   stopMusic() {
-    if (this.bgmEl) {
+    if (this.musicNodes) {
       try {
-        this.bgmEl.pause();
+        this.musicNodes.droneA.stop();
+        this.musicNodes.droneB.stop();
       } catch (_) {}
+      this.musicNodes = null;
     }
     if (this.musicTimer) {
       clearInterval(this.musicTimer);
@@ -244,51 +301,215 @@ class BunkerAudio {
     const ctx = this.ensure();
     if (!ctx) return;
 
-    const bufSize = ctx.sampleRate * 2;
-    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < bufSize; i++) d[i] = Math.random() * 2 - 1;
-
     const src = ctx.createBufferSource();
-    src.buffer = buf;
+    src.buffer = this.noiseBuffer;
     src.loop = true;
 
     const filter = ctx.createBiquadFilter();
     filter.type = "bandpass";
-    filter.frequency.value = 1200;
-    filter.Q.value = 0.8;
+    filter.frequency.value = 1150;
+    filter.Q.value = 0.85;
 
     const noiseGain = ctx.createGain();
-    noiseGain.gain.value = 0.04;
+    noiseGain.gain.value = 0.038;
 
-    const tone = ctx.createOscillator();
-    tone.type = "sine";
-    tone.frequency.value = 620;
-    const toneGain = ctx.createGain();
-    toneGain.gain.value = 0;
+    const musicBus = ctx.createGain();
+    musicBus.gain.value = 0.0;
+    const musicFilter = ctx.createBiquadFilter();
+    musicFilter.type = "bandpass";
+    musicFilter.frequency.value = 950;
+    musicFilter.Q.value = 0.7;
 
     src.connect(filter).connect(noiseGain).connect(ctx.destination);
-    tone.connect(toneGain).connect(ctx.destination);
+    musicBus.connect(musicFilter).connect(ctx.destination);
     src.start();
-    tone.start();
-    this.radioStatic = { src, tone, noiseGain, toneGain };
+
+    this.radioStatic = { src, noiseGain, musicBus };
+    this._startRadioStationLoop();
   }
 
-  updateRadioClarity(strengthPct) {
+  _startRadioStationLoop() {
+    if (this.radioMusicTimer) clearInterval(this.radioMusicTimer);
+    const stationScales = {
+      sig1: { wave: "triangle", notes: [110, 110, 130.81, 98, 110, 146.83], tempo: 0.34, bass: 55 },
+      sig2: { wave: "sine", notes: [261.63, 329.63, 392.0, 440.0, 392.0, 329.63], tempo: 0.28, bass: 130.81 },
+      sig3: { wave: "triangle", notes: [146.83, 174.61, 220.0, 174.61, 164.81, 146.83], tempo: 0.42, bass: 73.42 },
+      sig4: { wave: "sine", notes: [196.0, 233.08, 293.66, 349.23, 293.66, 220.0], tempo: 0.48, bass: 98.0 },
+      sig5: { wave: "sine", notes: [293.66, 369.99, 440.0, 493.88, 440.0, 329.63], tempo: 0.32, bass: 146.83 }
+    };
+
+    this.radioMusicTimer = setInterval(() => {
+      if (!this.radioStatic || !state.soundEnabled || this.radioStrength < 22) return;
+      const ctx = this.ensure();
+      if (!ctx) return;
+      const pat = stationScales[this.radioActiveSigId] || stationScales.sig1;
+      const now = ctx.currentTime;
+      const note = pat.notes[this.radioMusicStep % pat.notes.length];
+      this.radioMusicStep += 1;
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = pat.wave;
+      osc.frequency.value = note;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.055, now + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + pat.tempo);
+      osc.connect(gain).connect(this.radioStatic.musicBus);
+      osc.start(now);
+      osc.stop(now + pat.tempo + 0.03);
+
+      if (this.radioMusicStep % 2 === 1) {
+        const sub = ctx.createOscillator();
+        const sGain = ctx.createGain();
+        sub.type = "sine";
+        sub.frequency.value = pat.bass;
+        sGain.gain.setValueAtTime(0.0001, now);
+        sGain.gain.linearRampToValueAtTime(0.045, now + 0.05);
+        sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
+        sub.connect(sGain).connect(this.radioStatic.musicBus);
+        sub.start(now);
+        sub.stop(now + 0.48);
+      }
+    }, 360);
+  }
+
+  updateRadioClarity(strengthPct, signalId) {
+    this.radioStrength = strengthPct;
+    this.radioActiveSigId = signalId || null;
     if (!this.radioStatic || !this.ctx) return;
     const c = strengthPct / 100;
     const now = this.ctx.currentTime;
-    this.radioStatic.noiseGain.gain.setTargetAtTime(0.048 * (1 - c * 0.84), now, 0.06);
-    this.radioStatic.toneGain.gain.setTargetAtTime(c > 0.35 ? (c - 0.35) * 0.032 : 0, now, 0.06);
+    this.radioStatic.noiseGain.gain.setTargetAtTime(0.044 * (1 - c * 0.85), now, 0.07);
+    this.radioStatic.musicBus.gain.setTargetAtTime(c > 0.22 ? (c - 0.18) * 0.9 : 0, now, 0.08);
   }
 
   stopRadioNoise() {
+    if (this.radioMusicTimer) {
+      clearInterval(this.radioMusicTimer);
+      this.radioMusicTimer = null;
+    }
     if (!this.radioStatic) return;
     try {
       this.radioStatic.src.stop();
-      this.radioStatic.tone.stop();
     } catch (_) {}
     this.radioStatic = null;
+  }
+
+  playRelay(pitch = 1750, vol = 0.09) {
+    if (!state.soundEnabled) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const click = ctx.createBufferSource();
+    click.buffer = this.noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = pitch;
+    bp.Q.value = 2.6;
+    const cGain = ctx.createGain();
+    cGain.gain.setValueAtTime(vol, now);
+    cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.014);
+    click.connect(bp).connect(cGain).connect(ctx.destination);
+    click.start(now, Math.random() * 1.4, 0.018);
+
+    const thud = ctx.createOscillator();
+    const tGain = ctx.createGain();
+    thud.type = "sine";
+    thud.frequency.setValueAtTime(145, now);
+    thud.frequency.exponentialRampToValueAtTime(70, now + 0.02);
+    tGain.gain.setValueAtTime(vol * 0.45, now);
+    tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.022);
+    thud.connect(tGain).connect(ctx.destination);
+    thud.start(now);
+    thud.stop(now + 0.024);
+  }
+
+  playBlip(freq = 720, _dur = 0.028, vol = 0.05) {
+    const mapped = Math.max(900, Math.min(2800, freq * 2.2));
+    this.playRelay(mapped, Math.min(0.11, vol * 1.6));
+  }
+
+  playSwitch() {
+    this.playRelay(1500, 0.11);
+    setTimeout(() => this.playRelay(2100, 0.07), 18);
+  }
+
+  playConfirm() {
+    if (!state.soundEnabled) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [440, 587.33].forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, now + i * 0.06);
+      g.gain.linearRampToValueAtTime(0.045, now + i * 0.06 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.06 + 0.18);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(now + i * 0.06);
+      osc.stop(now + i * 0.06 + 0.2);
+    });
+  }
+
+  playError() {
+    if (!state.soundEnabled) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(165, now);
+    osc.frequency.exponentialRampToValueAtTime(92, now + 0.14);
+    g.gain.setValueAtTime(0.08, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.17);
+  }
+
+  playAlarm() {
+    if (!state.soundEnabled) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [308, 315].forEach((freq) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.048, now + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.38);
+    });
+  }
+
+  playSip() {
+    if (!state.soundEnabled) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const clink = ctx.createOscillator();
+    const g = ctx.createGain();
+    clink.type = "sine";
+    clink.frequency.setValueAtTime(980, now + 0.22);
+    clink.frequency.exponentialRampToValueAtTime(760, now + 0.29);
+    g.gain.setValueAtTime(0.0001, now + 0.22);
+    g.gain.linearRampToValueAtTime(0.04, now + 0.23);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.31);
+    clink.connect(g).connect(ctx.destination);
+    clink.start(now + 0.22);
+    clink.stop(now + 0.33);
+  }
+
+  playClack() {
+    this.playRelay(2200, 0.09);
   }
 
   playExplosion() {
@@ -299,61 +520,41 @@ class BunkerAudio {
 
     const sub = ctx.createOscillator();
     const subGain = ctx.createGain();
-    sub.type = "sawtooth";
-    sub.frequency.setValueAtTime(115, now);
-    sub.frequency.exponentialRampToValueAtTime(18, now + 1.45);
+    sub.type = "triangle";
+    sub.frequency.setValueAtTime(110, now);
+    sub.frequency.exponentialRampToValueAtTime(20, now + 1.45);
     subGain.gain.setValueAtTime(0.55, now);
     subGain.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
     sub.connect(subGain).connect(ctx.destination);
     sub.start(now);
     sub.stop(now + 1.55);
 
-    const size = Math.floor(ctx.sampleRate * 1.6);
-    const buf = ctx.createBuffer(1, size, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < size; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (size * 0.38));
-
     const noise = ctx.createBufferSource();
-    noise.buffer = buf;
+    noise.buffer = this.noiseBuffer;
     const lp = ctx.createBiquadFilter();
     lp.type = "lowpass";
-    lp.frequency.setValueAtTime(900, now);
-    lp.frequency.exponentialRampToValueAtTime(140, now + 1.4);
+    lp.frequency.setValueAtTime(820, now);
+    lp.frequency.exponentialRampToValueAtTime(130, now + 1.45);
     const nGain = ctx.createGain();
-    nGain.gain.setValueAtTime(0.55, now);
+    nGain.gain.setValueAtTime(0.52, now);
     nGain.gain.exponentialRampToValueAtTime(0.001, now + 1.55);
     noise.connect(lp).connect(nGain).connect(ctx.destination);
-    noise.start(now);
+    noise.start(now, 0, 1.6);
 
-    for (let k = 0; k < 14; k++) {
-      const t = now + 0.5 + Math.random() * 1.4;
-      const gOsc = ctx.createOscillator();
+    for (let k = 0; k < 12; k++) {
+      const t = now + 0.45 + Math.random() * 1.35;
+      const gSrc = ctx.createBufferSource();
+      gSrc.buffer = this.noiseBuffer;
+      const gBp = ctx.createBiquadFilter();
+      gBp.type = "bandpass";
+      gBp.frequency.value = 2600 + Math.random() * 900;
+      gBp.Q.value = 5;
       const gGain = ctx.createGain();
-      gOsc.type = "square";
-      gOsc.frequency.value = 1800 + Math.random() * 900;
-      gGain.gain.setValueAtTime(0.04, t);
-      gGain.gain.exponentialRampToValueAtTime(0.001, t + 0.012);
-      gOsc.connect(gGain).connect(ctx.destination);
-      gOsc.start(t);
-      gOsc.stop(t + 0.015);
+      gGain.gain.setValueAtTime(0.055, t);
+      gGain.gain.exponentialRampToValueAtTime(0.001, t + 0.01);
+      gSrc.connect(gBp).connect(gGain).connect(ctx.destination);
+      gSrc.start(t, Math.random(), 0.014);
     }
-  }
-
-  playAlarm() {
-    if (!state.soundEnabled) return;
-    const ctx = this.ensure();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(440, now);
-    osc.frequency.setValueAtTime(320, now + 0.14);
-    gain.gain.setValueAtTime(0.07, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.32);
   }
 
   playStamp() {
@@ -364,29 +565,25 @@ class BunkerAudio {
 
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(140, now);
-    osc.frequency.exponentialRampToValueAtTime(32, now + 0.14);
-    gain.gain.setValueAtTime(0.5, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(125, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.11);
+    gain.gain.setValueAtTime(0.42, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
     osc.connect(gain).connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.18);
+    osc.stop(now + 0.14);
 
-    const size = Math.floor(ctx.sampleRate * 0.085);
-    const buf = ctx.createBuffer(1, size, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < size; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (size * 0.28));
     const noise = ctx.createBufferSource();
-    noise.buffer = buf;
+    noise.buffer = this.noiseBuffer;
     const filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
-    filter.frequency.value = 540;
+    filter.frequency.value = 480;
     const nGain = ctx.createGain();
-    nGain.gain.setValueAtTime(0.35, now);
-    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    nGain.gain.setValueAtTime(0.28, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
     noise.connect(filter).connect(nGain).connect(ctx.destination);
-    noise.start(now);
+    noise.start(now, Math.random(), 0.07);
   }
 
   playPaper() {
@@ -394,40 +591,16 @@ class BunkerAudio {
     const ctx = this.ensure();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const size = Math.floor(ctx.sampleRate * 0.07);
-    const buf = ctx.createBuffer(1, size, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < size; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / size) * 0.5;
     const src = ctx.createBufferSource();
-    src.buffer = buf;
+    src.buffer = this.noiseBuffer;
     const filter = ctx.createBiquadFilter();
     filter.type = "bandpass";
-    filter.frequency.value = 1400;
+    filter.frequency.value = 1450;
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.18, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
     src.connect(filter).connect(gain).connect(ctx.destination);
-    src.start(now);
-  }
-
-  playSwitch() {
-    this.playBlip(360, 0.025, 0.07);
-  }
-
-  playBlip(freq = 720, dur = 0.028, vol = 0.036) {
-    if (!state.soundEnabled) return;
-    const ctx = this.ensure();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "square";
-    osc.frequency.setValueAtTime(freq, now);
-    gain.gain.setValueAtTime(vol, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + dur + 0.005);
+    src.start(now, Math.random(), 0.07);
   }
 }
 
@@ -509,6 +682,55 @@ const crtShader = new CrtShaderOverlay($("crt-glsl-canvas"));
 let deskScene = null;
 let bunkerMap3D = null;
 let shelterSim = null;
+let deskToastTimer = null;
+
+function showDeskToast(text) {
+  let el = $("desk-toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "desk-toast";
+    el.className = "desk-toast";
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+  el.classList.remove("hidden");
+  if (deskToastTimer) clearTimeout(deskToastTimer);
+  deskToastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
+}
+
+function ensureReactorScope() {
+  let canvas = $("reactor-scope");
+  if (!canvas) {
+    const box = document.querySelector(".reactor-meter-box");
+    if (box) {
+      canvas = document.createElement("canvas");
+      canvas.id = "reactor-scope";
+      canvas.className = "reactor-scope";
+      canvas.width = 380;
+      canvas.height = 54;
+      box.appendChild(canvas);
+    }
+  }
+  return canvas;
+}
+
+function ensureCompromiseButton() {
+  const row = document.querySelector(".stamp-action-row");
+  if (!row) return null;
+  row.classList.add("has-three");
+  let btn = $("dispatch-compromise-btn");
+  if (!btn) {
+    btn = document.createElement("button");
+    btn.id = "dispatch-compromise-btn";
+    btn.type = "button";
+    btn.className = "decision-stamp stamp-compromise";
+    btn.textContent = "КОМПРОМИСС";
+    const rejectBtn = $("dispatch-reject-btn");
+    row.insertBefore(btn, rejectBtn);
+    btn.addEventListener("click", () => decideDispatch("compromise"));
+  }
+  return btn;
+}
 
 function applyCurrentTheme() {
   const cur = getCurrentTheme();
@@ -604,7 +826,7 @@ function executeStampSequence(agentName) {
 function validateAndStamp() {
   const cleanName = nameInput.value.trim();
   if (!cleanName) {
-    audio.playBlip(190, 0.05, 0.08);
+    audio.playError();
     returnStampToDock();
     nameInput.classList.remove("input-error");
     void nameInput.offsetWidth;
@@ -649,7 +871,7 @@ function finishDrag(event) {
   stampDropzone.classList.remove("is-over");
   dragState = null;
   if (!dropped) {
-    audio.playBlip(190, 0.05, 0.08);
+    audio.playError();
     returnStampToDock();
     return;
   }
@@ -715,16 +937,21 @@ function enterDesk(agentName) {
     shelterSim = new ShelterSimulator($("shelter-mount"), {
       isValentineMode: state.isValentine,
       onSound(kind) {
-        if (kind === "collect") audio.playBlip(880, 0.05, 0.045);
-        else if (kind === "upgrade") audio.playBlip(1020, 0.08, 0.055);
+        if (kind === "collect" || kind === "upgrade") audio.playConfirm();
         else if (kind === "alarm") audio.playAlarm();
-        else if (kind === "error") audio.playBlip(220, 0.07, 0.05);
+        else if (kind === "error") audio.playError();
         else audio.playSwitch();
       },
+      onExpeditionChange(active) {
+        state.expeditionActive = active;
+        if (bunkerMap3D) bunkerMap3D.setExpeditionActive(active);
+      },
       onUpdateProgress(sum) {
+        state.expeditionActive = sum.hasExpedition;
         deskShelterStatus.textContent = `Ц.${sum.cycle} (${sum.avg}%)`;
       }
     });
+    state.expeditionActive = shelterSim.getSummary().hasExpedition;
   } else {
     shelterSim.setValentineMode(state.isValentine);
   }
@@ -736,6 +963,21 @@ function enterDesk(agentName) {
         deskHoverPrompt.classList.toggle("is-target", isTarget);
       },
       onToggleLamp: toggleLamp,
+      onDeskProp(prop) {
+        if (prop === "mug") {
+          audio.playSip();
+          showDeskToast("КОФЕЙНЫЙ ПЕРЕРЫВ // КОНЦЕНТРАЦИЯ НА СМЕНЕ ВОССТАНОВЛЕНА");
+        } else if (prop === "plate") {
+          audio.playClack();
+          const hazards = state.activeHazardIds.length;
+          const sum = shelterSim ? shelterSim.getSummary() : { cycle: 1, avg: 78 };
+          showDeskToast(
+            hazards > 0
+              ? `СВОДКА ГРК-01: АКТИВНЫХ АВАРИЙ РЕАКТОРА — ${hazards} // ЦИКЛ ${sum.cycle}`
+              : `СВОДКА ГРК-01: ШЛЮЗ ГЕРМЕТИЧЕН // СТАБИЛЬНОСТЬ ${sum.avg}% // ЦИКЛ ${sum.cycle}`
+          );
+        }
+      },
       onSelect(action) {
         if (action === "terminal") openTerminalWithBoot();
         else openView(action);
@@ -757,6 +999,10 @@ function stopViewBackgroundTasks() {
   if (state.radioAnimId) {
     cancelAnimationFrame(state.radioAnimId);
     state.radioAnimId = null;
+  }
+  if (state.reactorScopeAnimId) {
+    cancelAnimationFrame(state.reactorScopeAnimId);
+    state.reactorScopeAnimId = null;
   }
   audio.stopRadioNoise();
   crtShader.stop();
@@ -785,28 +1031,28 @@ function openTerminalWithBoot() {
   bootLog.textContent = "";
 
   const lines = [
-    "LARVINIA-OS v4.5 // ЗАПУСК ТЕРМИНАЛА ЛРВ-57",
+    "LARVINIA-OS v4.6 // ЗАПУСК ТЕРМИНАЛА ЛРВ-57",
     "ИНИЦИАЛИЗАЦИЯ GLSL КИНЕСКОПА .................. [OK]",
     state.isValentine
       ? `ОСОБЫЙ ДОПУСК: ${state.agentName.toUpperCase()} // ПРОТОКОЛ D4C`
       : `ПОЛЬЗОВАТЕЛЬ: ${state.agentName.toUpperCase()}`,
-    "ЗАГРУЗКА 3D-МОДЕЛИ ГРК-01 (6 ЯРУСОВ / ИНТЕРЬЕР) [OK]",
+    "ЗАГРУЗКА 3D-МОДЕЛИ ГРК-01 + ПОВЕРХНОСТЬ ....... [OK]",
     "ПЕРЕХОД В РАБОЧИЙ РЕЖИМ..."
   ];
 
   let idx = 0;
   const timer = setInterval(() => {
     bootLog.textContent += (idx > 0 ? "\n" : "") + lines[idx];
-    audio.playBlip(520 + idx * 44);
+    audio.playRelay(1400 + idx * 140, 0.07);
     idx += 1;
     if (idx >= lines.length) {
       clearInterval(timer);
       setTimeout(() => {
         bootOverlay.classList.add("hidden");
         openView("terminal");
-      }, 280);
+      }, 260);
     }
-  }, 150);
+  }, 145);
 }
 
 function openView(name) {
@@ -816,7 +1062,7 @@ function openView(name) {
   state.activeView = name;
 
   if (name === "terminal") {
-    audio.playBlip(680);
+    audio.playSwitch();
     renderLoreTab();
     renderFactionNav();
     renderFactionDossier(state.activeFaction);
@@ -838,8 +1084,10 @@ function openView(name) {
     audio.playSwitch();
     renderReactorView();
     reactorView.classList.remove("hidden");
+    startReactorScope();
   } else if (name === "dispatches") {
     audio.playPaper();
+    ensureCompromiseButton();
     renderDispatchesView();
     dispatchesView.classList.remove("hidden");
   } else if (name === "charter") {
@@ -851,12 +1099,13 @@ function openView(name) {
     renderNotebook();
     notebookView.classList.remove("hidden");
   } else if (name === "radio") {
-    audio.playBlip(540);
+    audio.playSwitch();
     renderRadioLog();
-    updateRadioReadout();
+    const closest = getClosestSignal(state.radioFreq, state.radioMod);
     radioView.classList.remove("hidden");
     audio.startRadioNoise();
-    audio.updateRadioClarity(getClosestSignal(state.radioFreq, state.radioMod).strength);
+    audio.updateRadioClarity(closest.strength, closest.signal?.id);
+    updateRadioReadout();
     startRadioScope();
   }
 }
@@ -872,12 +1121,12 @@ document.querySelectorAll("[data-open]").forEach((btn) => {
 
 document.querySelectorAll("[data-close-view]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    audio.playBlip(460);
+    audio.playRelay(1300, 0.08);
     closeAllViews();
   });
 });
 
-/* ---------------- РЕАКТОР: ПЕРЕГРУЗ СИСТЕМ И ВЗРЫВ ЯДРА ---------------- */
+/* ---------------- РЕАКТОР: СОХРАНЕНИЕ ПРОФИЛЕЙ, 7 КОНЦОВОК, ОСЦИЛЛОГРАФ ---------------- */
 
 function getActiveCircuits() {
   const scen = REACTOR_CONFIG.scenarios[state.reactorScenarioIdx];
@@ -889,17 +1138,30 @@ function getActiveCircuits() {
 
 function clearOverloadBodyFx() {
   document.body.classList.remove(...HAZARD_CLASSES);
+  state.activeHazardIds = [];
   if (deskScene) deskScene.setEmergencyMode(false);
-  if (bunkerMap3D) bunkerMap3D.setOverloadAlert(false);
+  if (bunkerMap3D) {
+    bunkerMap3D.setOverloadAlert(false);
+    bunkerMap3D.setOverloadHazards([]);
+  }
 }
 
-function triggerReactorExplosion(reasonText) {
+function triggerReactorEnding(endingKey, customReason = null) {
   if (state.exploded) return;
   state.exploded = true;
   audio.stopMusic();
   audio.playExplosion();
 
-  explosionReason.textContent = reasonText;
+  const end = OVERLOAD_ENDINGS[endingKey] || OVERLOAD_ENDINGS.core;
+  const tagEl = explosionCard.querySelector(".exp-tag");
+  const titleEl = explosionCard.querySelector("h2");
+  const stats = explosionCard.querySelectorAll(".exp-stats span");
+  if (tagEl) tagEl.textContent = end.tag;
+  if (titleEl) titleEl.textContent = end.title;
+  explosionReason.textContent = customReason || end.reason;
+  if (stats[0]) stats[0].textContent = end.stat1;
+  if (stats[1]) stats[1].textContent = end.stat2;
+
   explosionCard.classList.add("hidden");
   explosionFlash.classList.remove("boom");
   explosionOverlay.classList.remove("hidden", "is-shaking");
@@ -909,12 +1171,15 @@ function triggerReactorExplosion(reasonText) {
 
   setTimeout(() => {
     explosionCard.classList.remove("hidden");
-  }, 1250);
+  }, 1150);
 }
 
 $("explosion-reboot-btn").addEventListener("click", () => {
   state.exploded = false;
-  audio.playBlip(840, 0.08, 0.06);
+  audio.playConfirm();
+  const curScen = REACTOR_CONFIG.scenarios[state.reactorScenarioIdx];
+  delete state.reactorSavedProfiles[curScen.id];
+  sessionStorage.setItem("ful_reactor_profiles", JSON.stringify(state.reactorSavedProfiles));
   clearOverloadBodyFx();
   initReactorValues(state.reactorScenarioIdx);
   explosionOverlay.classList.add("hidden");
@@ -924,7 +1189,54 @@ $("explosion-reboot-btn").addEventListener("click", () => {
   renderReactorView();
 });
 
+function startReactorScope() {
+  const canvas = ensureReactorScope();
+  if (!canvas) return;
+  if (state.reactorScopeAnimId) cancelAnimationFrame(state.reactorScopeAnimId);
+  const ctx = canvas.getContext("2d");
+
+  const draw = () => {
+    if (state.activeView !== "reactor") return;
+    const scen = REACTOR_CONFIG.scenarios[state.reactorScenarioIdx];
+    const critLimit = scen.maxPower + 28;
+    const used = REACTOR_CONFIG.circuits.reduce((s, c) => s + (state.reactorValues[c.id] || 0), 0);
+    const ratio = Math.min(1.25, used / critLimit);
+
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.fillStyle = "#050a06";
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = "rgba(61, 255, 114, 0.14)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = ratio > 0.86 ? "#ff4c3b" : ratio > 0.72 ? "#ffb62e" : "#3dff72";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const amp = 6 + ratio * 15;
+    const jitter = ratio > 0.76 ? (ratio - 0.72) * 20 : 0.6;
+    for (let x = 0; x <= w; x += 4) {
+      const y =
+        h / 2 +
+        Math.sin(x * 0.06 + state.reactorScopePhase) * amp +
+        (Math.random() * 2 - 1) * jitter;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    state.reactorScopePhase += 0.12 + ratio * 0.16;
+    state.reactorScopeAnimId = requestAnimationFrame(draw);
+  };
+  draw();
+}
+
 function renderReactorView() {
+  ensureReactorScope();
   const scenTabs = $("reactor-scenario-tabs");
   const briefEl = $("reactor-brief");
   const gridEl = $("reactor-circuits-grid");
@@ -953,7 +1265,7 @@ function renderReactorView() {
       const valPct = Math.round((val / c.max) * 100);
       const isOver = ov && val >= ov.threshold;
       const cls = isOver ? "is-over" : val < c.minSafe ? "is-low" : val >= c.optimal ? "is-optimal" : "";
-      const tag = isOver ? "ПЕРЕГРУЗ!" : val < c.minSafe ? "НИЖЕ НОРМЫ" : val >= c.optimal ? "ОПТИМУМ" : "ДОПУСТИМО";
+      const tag = val >= c.max ? "МАКС. АВАРИЯ!" : isOver ? "ПЕРЕГРУЗ!" : val < c.minSafe ? "НИЖЕ НОРМЫ" : val >= c.optimal ? "ОПТИМУМ" : "ДОПУСТИМО";
       return `
         <div class="circuit-card ${cls}" data-cid="${c.id}">
           <div class="circuit-top">
@@ -972,7 +1284,7 @@ function renderReactorView() {
             <div class="circuit-min-mark" style="left:${markPct}%"></div>
           </div>
           <div class="circuit-meta">
-            <span>МИН: ${c.minSafe} • ПЕРЕГРУЗ: ${ov ? ov.threshold : c.max}</span>
+            <span>МИН: ${c.minSafe} • ПЕРЕГРУЗ: ${ov ? ov.threshold : c.max} • МАКС: ${c.max}</span>
             <span class="circuit-state-tag" data-tag="${c.id}">${tag}</span>
           </div>
         </div>`;
@@ -988,7 +1300,7 @@ function renderReactorView() {
 
   gridEl.querySelectorAll("[data-step]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      audio.playBlip(620, 0.02, 0.025);
+      audio.playRelay(1650, 0.06);
       const id = btn.dataset.target;
       const c = circuits.find((item) => item.id === id);
       const next = Math.max(0, Math.min(c.max, state.reactorValues[id] + Number(btn.dataset.step)));
@@ -1009,6 +1321,7 @@ function updateReactorLiveState() {
   let used = 0;
   let lowCount = 0;
   const activeHazards = [];
+  const activeIds = [];
 
   document.body.classList.remove(...HAZARD_CLASSES);
 
@@ -1022,6 +1335,7 @@ function updateReactorLiveState() {
     if (isLow) lowCount += 1;
     if (isOver) {
       activeHazards.push(ov);
+      activeIds.push(c.id);
       document.body.classList.add(ov.fxClass);
     }
 
@@ -1036,9 +1350,10 @@ function updateReactorLiveState() {
     }
     if (valEl) valEl.textContent = `${val} ед.`;
     if (fillEl) fillEl.style.width = `${Math.round((val / c.max) * 100)}%`;
-    if (tagEl) tagEl.textContent = isOver ? "ПЕРЕГРУЗ!" : isLow ? "НИЖЕ НОРМЫ" : isOpt ? "ОПТИМУМ" : "ДОПУСТИМО";
+    if (tagEl) tagEl.textContent = val >= c.max ? "МАКС. АВАРИЯ!" : isOver ? "ПЕРЕГРУЗ!" : isLow ? "НИЖЕ НОРМЫ" : isOpt ? "ОПТИМУМ" : "ДОПУСТИМО";
   });
 
+  state.activeHazardIds = activeIds;
   $("reactor-used-val").textContent = String(used);
   $("reactor-max-val").textContent = String(scen.maxPower);
   $("reactor-crit-val").textContent = String(critLimit);
@@ -1063,7 +1378,10 @@ function updateReactorLiveState() {
   else badge.textContent = "БАЛАНС";
 
   if (deskScene) deskScene.setEmergencyMode(overload);
-  if (bunkerMap3D) bunkerMap3D.setOverloadAlert(overload);
+  if (bunkerMap3D) {
+    bunkerMap3D.setOverloadAlert(overload);
+    bunkerMap3D.setOverloadHazards(activeIds);
+  }
 
   if (activeHazards.length > 0) {
     hazardsBox.classList.remove("hidden");
@@ -1075,7 +1393,8 @@ function updateReactorLiveState() {
   }
 
   if (used >= critLimit && state.activeView === "reactor") {
-    triggerReactorExplosion(
+    triggerReactorEnding(
+      "core",
       `Суммарная нагрузка достигла ${used} ед. (при критическом пределе ${critLimit} ед.). Теплообменник яруса -4 не выдержал давления, произошёл тепловой взрыв энергоузла.`
     );
   }
@@ -1083,16 +1402,28 @@ function updateReactorLiveState() {
 
 $("reactor-reset-btn").addEventListener("click", () => {
   audio.playSwitch();
+  const curScen = REACTOR_CONFIG.scenarios[state.reactorScenarioIdx];
+  delete state.reactorSavedProfiles[curScen.id];
+  sessionStorage.setItem("ful_reactor_profiles", JSON.stringify(state.reactorSavedProfiles));
   clearOverloadBodyFx();
   initReactorValues(state.reactorScenarioIdx);
   renderReactorView();
   const fb = $("reactor-feedback");
-  fb.textContent = "Аварийные контуры сброшены. Энергоузел вернулся к базовым параметрам.";
+  fb.textContent = "Аварийные контуры и сохранённый профиль сброшены к базовым параметрам.";
   fb.className = "reactor-feedback";
 });
 
 $("reactor-overload-btn").addEventListener("click", () => {
   audio.playAlarm();
+  const circuits = getActiveCircuits();
+  const overloaded = circuits
+    .filter((c) => OVERLOAD_EFFECTS[c.id] && state.reactorValues[c.id] >= OVERLOAD_EFFECTS[c.id].threshold)
+    .sort((a, b) => state.reactorValues[b.id] / b.max - state.reactorValues[a.id] / a.max);
+
+  if (overloaded.length === 1) {
+    triggerReactorEnding(overloaded[0].id);
+    return;
+  }
   REACTOR_CONFIG.circuits.forEach((c) => { state.reactorValues[c.id] = c.max; });
   updateReactorLiveState();
 });
@@ -1103,33 +1434,61 @@ $("reactor-commit-btn").addEventListener("click", () => {
   const circuits = getActiveCircuits();
   const used = circuits.reduce((sum, c) => sum + state.reactorValues[c.id], 0);
   const low = circuits.filter((c) => state.reactorValues[c.id] < c.minSafe);
+  const maxed = circuits.find((c) => state.reactorValues[c.id] >= c.max);
   const fb = $("reactor-feedback");
 
   if (used >= critLimit) {
-    triggerReactorExplosion(`Попытка зафиксировать режим при нагрузке ${used} ед. мгновенно разрушила активную зону яруса -4.`);
+    triggerReactorEnding("core");
+    return;
+  }
+  if (maxed) {
+    triggerReactorEnding(maxed.id);
     return;
   }
   if (low.length > 0) {
-    audio.playBlip(260, 0.09, 0.05);
+    audio.playError();
     fb.textContent = `ОТКАЗ: контуры ниже безопасного минимума — ${low.map((c) => c.name).join(", ")}.`;
     fb.className = "reactor-feedback is-err";
     return;
   }
 
-  audio.playBlip(940, 0.09, 0.06);
+  audio.playConfirm();
+  state.reactorSavedProfiles[scen.id] = { ...state.reactorValues };
+  sessionStorage.setItem("ful_reactor_profiles", JSON.stringify(state.reactorSavedProfiles));
   state.reactorCompleted.add(scen.id);
   sessionStorage.setItem("ful_reactor_done", JSON.stringify(Array.from(state.reactorCompleted)));
-  fb.textContent = used > scen.maxPower
-    ? `СМЕНА «${scen.title}» УТВЕРЖДЕНА В РЕЖИМЕ ПЕРЕГРУЗА (${used}/${scen.maxPower} ед.)! Работает с авариями контуров.`
-    : `СМЕНА «${scen.title}» УТВЕРЖДЕНА. Энергоузел яруса -4 работает устойчиво (${used}/${scen.maxPower} ед.).`;
+
+  fb.textContent =
+    used > scen.maxPower || state.activeHazardIds.length > 0
+      ? `СМЕНА «${scen.title}» СОХРАНЕНА В РЕЖИМЕ ПЕРЕГРУЗА (${used}/${scen.maxPower} ед.). Аварии видны на 3D-карте ГРК-01.`
+      : `СМЕНА «${scen.title}» УТВЕРЖДЕНА И СОХРАНЕНА (${used}/${scen.maxPower} ед.).`;
   fb.className = used > scen.maxPower ? "reactor-feedback is-err" : "reactor-feedback is-ok";
   updateDeskProgress();
   renderReactorView();
 });
 
-/* ---------------- ДОНЕСЕНИЯ, 3D-КАРТА, УСТАВ, БЛОКНОТ, РАДИО ---------------- */
+/* ---------------- ДОНЕСЕНИЯ (3 ВАРИАНТА + 4 КОНЦОВКИ КРИЗИСА) ---------------- */
+
+function getCompromiseChoice(item) {
+  const delta = {};
+  DISPATCH_METRICS.forEach((m) => {
+    const a = item.approve.delta[m.id] || 0;
+    const r = item.reject.delta[m.id] || 0;
+    const val = Math.round((a + r) * 0.45);
+    if (val !== 0) delta[m.id] = val;
+  });
+  if (Object.keys(delta).length === 0) {
+    delta.stability = 2;
+    delta.resources = -2;
+  }
+  return {
+    delta,
+    text: DISPATCH_COMPROMISES[item.code] || "Принято компромиссное распоряжение с ограниченным выделением ресурсов."
+  };
+}
 
 function renderDispatchesView() {
+  const compBtn = ensureCompromiseButton();
   const metricsBar = $("dispatch-metrics-bar");
   const cardArea = $("dispatch-card-area");
   const approveBtn = $("dispatch-approve-btn");
@@ -1155,27 +1514,42 @@ function renderDispatchesView() {
   if (collapsed || state.dispatchIdx >= DISPATCH_CASES.length) {
     approveBtn.disabled = true;
     rejectBtn.disabled = true;
+    if (compBtn) compBtn.disabled = true;
     nextBtn.classList.add("hidden");
+
     const avg = Math.round(Object.values(state.dispatchMetrics).reduce((a, b) => a + b, 0) / DISPATCH_METRICS.length);
+    const crisis = collapsed ? DISPATCH_CRISIS_ENDINGS[collapsed[0]] : null;
+    const finalTitle = crisis
+      ? crisis.title
+      : avg >= 68
+        ? "Устойчивый курс ГРК-01"
+        : avg >= 45
+          ? "Напряжённое равновесие ведомств"
+          : "Хрупкая стабильность на грани срыва";
+    const finalBody = crisis
+      ? crisis.body
+      : `Все входящие запросы закрыты. Средний индекс устойчивости комплекса: ${avg}/100. Протокол передан Председателю Андрею Валентайну.`;
+
     cardArea.innerHTML = `
       <div class="dispatch-sheet">
         <div class="dispatch-sheet-meta">
           <span>СВОДКА КАНЦЕЛЯРИИ</span>
           <span class="dispatch-urgency ${collapsed ? "is-urgent" : ""}">${collapsed ? "КРИЗИС" : "СМЕНА ЗАВЕРШЕНА"}</span>
         </div>
-        <div class="dispatch-title">${collapsed ? "Критический сбой управления комплексом" : "Все входящие донесения рассмотрены"}</div>
-        <div class="dispatch-body">${
-          collapsed
-            ? "Один из ключевых показателей ГРК-01 упал до нуля. Государственный совет требует экстренного пересмотра решений."
-            : `Средний индекс устойчивости ГРК-01 по итогам смены: ${avg}/100. Протокол передан Председателю Андрею Валентайну.`
-        }</div>
+        <div class="dispatch-title">${finalTitle}</div>
+        <div class="dispatch-body">${finalBody}</div>
         <div class="dispatch-foot"><span>РЕШЕНИЙ: ${state.dispatchHistory.length}</span><span>ГРК-01</span></div>
       </div>`;
   } else {
     const item = DISPATCH_CASES[state.dispatchIdx];
-    const stampHtml = state.dispatchDecided
-      ? `<div class="dispatch-stamp-mark ${state.dispatchDecided === "approve" ? "is-approve" : "is-reject"}">${state.dispatchDecided === "approve" ? "ОДОБРЕНО" : "ОТКЛОНЕНО"}</div>`
-      : "";
+    const stampMap = {
+      approve: { cls: "is-approve", label: "ОДОБРЕНО" },
+      compromise: { cls: "is-compromise", label: "КОМПРОМИСС" },
+      reject: { cls: "is-reject", label: "ОТКЛОНЕНО" }
+    };
+    const st = state.dispatchDecided ? stampMap[state.dispatchDecided] : null;
+    const stampHtml = st ? `<div class="dispatch-stamp-mark ${st.cls}">${st.label}</div>` : "";
+
     cardArea.innerHTML = `
       <div class="dispatch-sheet">
         <div class="dispatch-sheet-meta">
@@ -1190,20 +1564,28 @@ function renderDispatchesView() {
       </div>`;
     approveBtn.disabled = Boolean(state.dispatchDecided);
     rejectBtn.disabled = Boolean(state.dispatchDecided);
+    if (compBtn) compBtn.disabled = Boolean(state.dispatchDecided);
     nextBtn.classList.toggle("hidden", !state.dispatchDecided);
   }
 
+  const labelByType = { approve: "ОДОБРЕНО", compromise: "КОМПРОМИСС", reject: "ОТКЛОНЕНО" };
   histEl.innerHTML = state.dispatchHistory.length === 0
     ? `<div style="color:#8f826a;">Пока нет принятых решений.</div>`
     : state.dispatchHistory
-        .map((h) => `<div class="dispatch-hist-item ${h.type === "approve" ? "is-approve" : "is-reject"}"><strong>${h.code}</strong> — ${h.type === "approve" ? "ОДОБРЕНО" : "ОТКЛОНЕНО"}<br>${h.title}</div>`)
+        .map((h) => `<div class="dispatch-hist-item is-${h.type}"><strong>${h.code}</strong> — ${labelByType[h.type]}<br>${h.title}</div>`)
         .join("");
 }
 
 function decideDispatch(type) {
   if (state.dispatchDecided || state.dispatchIdx >= DISPATCH_CASES.length) return;
   const item = DISPATCH_CASES[state.dispatchIdx];
-  const choice = type === "approve" ? item.approve : item.reject;
+  const choice =
+    type === "approve"
+      ? item.approve
+      : type === "reject"
+        ? item.reject
+        : getCompromiseChoice(item);
+
   audio.playStamp();
   state.dispatchDecided = type;
   state.dispatchLastDelta = choice.delta;
@@ -1234,6 +1616,8 @@ $("dispatch-reset-btn").addEventListener("click", () => {
   renderDispatchesView();
 });
 
+/* ---------------- 3D-КАРТА БУНКЕРА + ПОВЕРХНОСТЬ ---------------- */
+
 function findRoomById(roomId) {
   for (const floor of BUNKER_FLOORS) {
     const room = floor.rooms.find((r) => r.id === roomId);
@@ -1250,28 +1634,36 @@ function syncInspectButton() {
 
 function renderMapControls() {
   mapFloorBtns.innerHTML = [
-    `<button type="button" class="floor-btn ${state.activeFloorFilter === "ALL" ? "active" : ""}" data-fl="ALL">ВСЕ 6 ЯРУСОВ</button>`,
+    `<button type="button" class="floor-btn ${state.activeFloorFilter === "SURFACE" ? "active" : ""}" data-fl="SURFACE">ПОВЕРХНОСТЬ</button>`,
+    `<button type="button" class="floor-btn ${state.activeFloorFilter === "ALL" ? "active" : ""}" data-fl="ALL">ВСЕ ЯРУСЫ</button>`,
     ...BUNKER_FLOORS.map((fl) => `<button type="button" class="floor-btn ${state.activeFloorFilter === fl.id ? "active" : ""}" data-fl="${fl.id}">${fl.shortLabel}</button>`)
   ].join("");
 
   mapFloorBtns.querySelectorAll("[data-fl]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      audio.playBlip(640);
+      audio.playRelay(1600, 0.07);
       state.activeFloorFilter = btn.dataset.fl;
-      if (state.activeFloorFilter !== "ALL") {
+      if (state.activeFloorFilter !== "ALL" && state.activeFloorFilter !== "SURFACE") {
         const fl = BUNKER_FLOORS.find((f) => f.id === state.activeFloorFilter);
         if (fl) state.activeRoomId = fl.rooms[0].id;
       }
       if (bunkerMap3D) {
         bunkerMap3D.setFloorFilter(state.activeFloorFilter);
-        const found = findRoomById(state.activeRoomId);
-        bunkerMap3D.selectRoom(found.room.id, found.floor.id);
+        if (state.activeFloorFilter !== "SURFACE") {
+          const found = findRoomById(state.activeRoomId);
+          bunkerMap3D.selectRoom(found.room.id, found.floor.id);
+        }
       }
       syncInspectButton();
       renderMapControls();
       renderMapDossier();
     });
   });
+
+  if (state.activeFloorFilter === "SURFACE") {
+    mapRoomPills.innerHTML = `<span class="sec-code">НАРУЖНЫЙ ОБЗОР: ХВОЙНЫЙ МАССИВ, ПОРТАЛ ШЛЮЗА-01 И ВЫШКА «ВОЛНА-7»</span>`;
+    return;
+  }
 
   const visibleFloors = state.activeFloorFilter === "ALL" ? BUNKER_FLOORS : BUNKER_FLOORS.filter((f) => f.id === state.activeFloorFilter);
   mapRoomPills.innerHTML = visibleFloors
@@ -1280,7 +1672,7 @@ function renderMapControls() {
 
   mapRoomPills.querySelectorAll("[data-rm]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      audio.playBlip(780);
+      audio.playRelay(1850, 0.07);
       state.activeRoomId = btn.dataset.rm;
       if (bunkerMap3D) bunkerMap3D.selectRoom(btn.dataset.rm, btn.dataset.rfl);
       renderMapControls();
@@ -1290,6 +1682,28 @@ function renderMapControls() {
 }
 
 function renderMapDossier() {
+  if (state.activeFloorFilter === "SURFACE") {
+    const s = SURFACE_DOSSIER;
+    mapRoomDossier.innerHTML = `
+      <div>
+        <div class="sec-code" style="margin-bottom:4px;">${s.code} // ВНЕШНИЙ ПЕРИМЕТР</div>
+        <h3 style="font-size:18px;">${s.name}</h3>
+      </div>
+      <table class="room-specs">
+        <tbody>
+          <tr><td>ОТМЕТКА</td><td>${s.depth}</td></tr>
+          <tr><td>СТАТУС</td><td>${state.expeditionActive ? "ВЫЛАЗКА НА МАРШРУТЕ" : s.status}</td></tr>
+          <tr><td>ВЕДОМСТВО</td><td>${s.owner}</td></tr>
+          <tr><td>ДОПУСК</td><td>${s.clearance}</td></tr>
+          <tr><td>КОНТРОЛЬ</td><td>${s.staff}</td></tr>
+          <tr><td>РАДИАЦИЯ</td><td>${s.rad}</td></tr>
+        </tbody>
+      </table>
+      <div><div class="term-block-title">ОПИСАНИЕ УЧАСТКА</div><p class="room-note">${s.desc}</p></div>
+      <div><div class="term-block-title">СВОДКА НАБЛЮДЕНИЯ</div><div class="room-log">${s.log}</div></div>`;
+    return;
+  }
+
   const { floor, room } = findRoomById(state.activeRoomId);
   mapRoomDossier.innerHTML = `
     <div>
@@ -1313,7 +1727,7 @@ function renderMapDossier() {
 function activateBunkerMap3D() {
   if (!bunkerMap3D) {
     bunkerMap3D = new BunkerMap3D(bunker3dMount, BUNKER_FLOORS, (roomId) => {
-      audio.playBlip(790);
+      audio.playRelay(1900, 0.07);
       state.activeRoomId = roomId;
       syncInspectButton();
       renderMapControls();
@@ -1321,9 +1735,14 @@ function activateBunkerMap3D() {
     });
   }
   bunkerMap3D.setTheme(getCurrentTheme().id);
+  bunkerMap3D.setOverloadHazards(state.activeHazardIds);
+  bunkerMap3D.setOverloadAlert(state.activeHazardIds.length > 0);
+  bunkerMap3D.setExpeditionActive(state.expeditionActive);
   bunkerMap3D.setFloorFilter(state.activeFloorFilter);
-  const { floor, room } = findRoomById(state.activeRoomId);
-  bunkerMap3D.selectRoom(room.id, floor.id);
+  if (state.activeFloorFilter !== "SURFACE") {
+    const { floor, room } = findRoomById(state.activeRoomId);
+    bunkerMap3D.selectRoom(room.id, floor.id);
+  }
   syncInspectButton();
   renderMapControls();
   renderMapDossier();
@@ -1332,14 +1751,19 @@ function activateBunkerMap3D() {
 
 mapInspectBtn.addEventListener("click", () => {
   if (!bunkerMap3D) return;
-  audio.playBlip(720);
+  audio.playSwitch();
   bunkerMap3D.setInspectMode(!bunkerMap3D.inspectMode);
+  if (bunkerMap3D.inspectMode && state.activeFloorFilter === "SURFACE") {
+    state.activeFloorFilter = "ALL";
+    renderMapControls();
+    renderMapDossier();
+  }
   syncInspectButton();
 });
 
 mapLabelsBtn.addEventListener("click", () => {
   if (!bunkerMap3D) return;
-  audio.playBlip(600);
+  audio.playRelay(1500, 0.07);
   const next = !bunkerMap3D.labelsVisible;
   bunkerMap3D.setLabelsVisible(next);
   mapLabelsBtn.classList.toggle("active", next);
@@ -1348,7 +1772,7 @@ mapLabelsBtn.addEventListener("click", () => {
 
 mapAutoRotateBtn.addEventListener("click", () => {
   if (!bunkerMap3D) return;
-  audio.playBlip(600);
+  audio.playRelay(1500, 0.07);
   const next = !bunkerMap3D.autoRotate;
   bunkerMap3D.setAutoRotate(next);
   mapAutoRotateBtn.classList.toggle("active", next);
@@ -1357,9 +1781,11 @@ mapAutoRotateBtn.addEventListener("click", () => {
 
 mapResetCamBtn.addEventListener("click", () => {
   if (!bunkerMap3D) return;
-  audio.playBlip(600);
+  audio.playRelay(1500, 0.07);
   bunkerMap3D.resetCamera();
 });
+
+/* ---------------- УСТАВ, БЛОКНОТ И РАДИО С РАЗНОЙ МУЗЫКОЙ ---------------- */
 
 function renderCharter() {
   const nav = $("charter-nav");
@@ -1437,7 +1863,7 @@ function updateRadioReadout() {
   radioFreqReadout.textContent = `${state.radioFreq.toFixed(1)} МГц`;
   radioModReadout.textContent = `ФИЛЬТР: ${state.radioMod}`;
   radioStrengthReadout.textContent = `СИГНАЛ: ${strength}%`;
-  audio.updateRadioClarity(strength);
+  audio.updateRadioClarity(strength, signal?.id);
   if (deskScene) deskScene.setRadioDial(state.radioFreq);
 
   const canLock = Boolean(signal && strength >= 85);
@@ -1447,7 +1873,7 @@ function updateRadioReadout() {
       ? `Несущая ${signal.freq.toFixed(1)} МГц уже записана в журнал.`
       : "Чёткий приём! Нажмите «ЗАФИКСИРОВАТЬ СИГНАЛ» для расшифровки.";
   } else if (strength >= 28) {
-    radioHint.textContent = "Поймана слабая несущая. Подведите частоту и фильтр модуляции.";
+    radioHint.textContent = "Слышна музыка несущей. Подведите частоту и фильтр модуляции.";
   } else {
     radioHint.textContent = "В эфире шум. Ищите несущую в диапазоне 88.0 — 108.0 МГц.";
   }
@@ -1499,7 +1925,7 @@ freqSlider.addEventListener("input", () => { state.radioFreq = Number(freqSlider
 modSlider.addEventListener("input", () => { state.radioMod = Number(modSlider.value); updateRadioReadout(); });
 document.querySelectorAll("[data-step-freq]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    audio.playBlip(620, 0.02, 0.025);
+    audio.playRelay(1550, 0.05);
     state.radioFreq = Math.min(108, Math.max(88, Number((state.radioFreq + Number(btn.dataset.stepFreq)).toFixed(1))));
     freqSlider.value = String(state.radioFreq);
     updateRadioReadout();
@@ -1507,7 +1933,7 @@ document.querySelectorAll("[data-step-freq]").forEach((btn) => {
 });
 document.querySelectorAll("[data-step-mod]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    audio.playBlip(620, 0.02, 0.025);
+    audio.playRelay(1550, 0.05);
     state.radioMod = Math.min(100, Math.max(0, state.radioMod + Number(btn.dataset.stepMod)));
     modSlider.value = String(state.radioMod);
     updateRadioReadout();
@@ -1516,13 +1942,15 @@ document.querySelectorAll("[data-step-mod]").forEach((btn) => {
 radioLockBtn.addEventListener("click", () => {
   const { signal, strength } = getClosestSignal(state.radioFreq, state.radioMod);
   if (!signal || strength < 85) return;
-  audio.playBlip(960, 0.07, 0.05);
+  audio.playConfirm();
   state.foundSignals.add(signal.id);
   sessionStorage.setItem("ful_signals", JSON.stringify(Array.from(state.foundSignals)));
   renderRadioLog();
   updateRadioReadout();
   updateDeskProgress();
 });
+
+/* ---------------- ВКЛАДКИ ТЕРМИНАЛА И ВЗЛОМ ОМЕГА ---------------- */
 
 function renderLoreTab() {
   $("tab-lore").innerHTML = `
@@ -1589,7 +2017,7 @@ function renderFactionDossier(index) {
 
 function selectFaction(index) {
   state.activeFaction = index;
-  audio.playBlip();
+  audio.playRelay(1650, 0.06);
   renderFactionNav();
   renderFactionDossier(index);
 }
@@ -1764,7 +2192,7 @@ function renderClassifiedTab() {
   el.querySelectorAll("[data-word]").forEach((node) => {
     const word = node.dataset.word;
     if (state.hack.usedWords.has(word) || state.hack.locked) return;
-    node.addEventListener("mouseenter", () => { audio.playBlip(920, 0.014, 0.015); promptEl.textContent = `> ${word}`; });
+    node.addEventListener("mouseenter", () => { audio.playRelay(2100, 0.03); promptEl.textContent = `> ${word}`; });
     node.addEventListener("mouseleave", () => { promptEl.textContent = "> _"; });
     node.addEventListener("click", () => handleWordAttempt(word));
   });
@@ -1772,7 +2200,7 @@ function renderClassifiedTab() {
   el.querySelectorAll("[data-bracket]").forEach((node) => {
     const { bracket, btext } = node.dataset;
     if (state.hack.usedBrackets.has(bracket) || state.hack.locked) return;
-    node.addEventListener("mouseenter", () => { audio.playBlip(1050, 0.014, 0.015); promptEl.textContent = `> ${btext}`; });
+    node.addEventListener("mouseenter", () => { audio.playRelay(2300, 0.03); promptEl.textContent = `> ${btext}`; });
     node.addEventListener("mouseleave", () => { promptEl.textContent = "> _"; });
     node.addEventListener("click", () => handleBracketBonus(bracket, btext));
   });
@@ -1780,7 +2208,7 @@ function renderClassifiedTab() {
   const resetBtn = $("hack-reset-btn");
   if (resetBtn) {
     resetBtn.addEventListener("click", () => {
-      audio.playBlip(500);
+      audio.playSwitch();
       initRobcoHack();
       renderClassifiedTab();
     });
@@ -1791,14 +2219,14 @@ function handleWordAttempt(word) {
   if (state.hack.locked || state.hack.usedWords.has(word)) return;
   state.hack.usedWords.add(word);
   if (word === state.hack.target) {
-    audio.playBlip(980, 0.09, 0.06);
+    audio.playConfirm();
     state.classifiedUnlocked = true;
     sessionStorage.setItem("ful_classified_ok", "1");
     updateDeskProgress();
     renderClassifiedTab();
     return;
   }
-  audio.playBlip(240, 0.08, 0.05);
+  audio.playError();
   state.hack.attempts -= 1;
   state.hack.logs.unshift(`> СОВПАДЕНИЙ: ${countLikeness(word, state.hack.target)}/7`);
   state.hack.logs.unshift(`> ${word} — ОТКАЗ.`);
@@ -1812,7 +2240,7 @@ function handleWordAttempt(word) {
 function handleBracketBonus(id, label) {
   if (state.hack.locked || state.hack.usedBrackets.has(id)) return;
   state.hack.usedBrackets.add(id);
-  audio.playBlip(860, 0.05, 0.045);
+  audio.playConfirm();
   if (state.hack.attempts < 4 && Math.random() < 0.35) {
     state.hack.attempts = 4;
     state.hack.logs.unshift(`> ${label} ПОПЫТКИ ВОССТАНОВЛЕНЫ.`);
@@ -1830,7 +2258,7 @@ function handleBracketBonus(id, label) {
 
 function switchTab(tabId) {
   state.activeTab = tabId;
-  audio.playBlip();
+  audio.playRelay(1700, 0.06);
   document.querySelectorAll(".tab-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === tabId));
   document.querySelectorAll(".tab-panel").forEach((panel) => panel.classList.toggle("active", panel.id === `tab-${tabId}`));
   if (tabId === "map") activateBunkerMap3D();
@@ -1842,7 +2270,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
 });
 
 themeToggle.addEventListener("click", () => {
-  audio.playBlip();
+  audio.playSwitch();
   const list = getAvailableThemes();
   state.themeIndex = (state.themeIndex + 1) % list.length;
   applyCurrentTheme();
@@ -1863,12 +2291,13 @@ function toggleSound() {
     audio.stopRadioNoise();
     audio.stopMusic();
   } else {
-    audio.playBlip();
+    audio.playSwitch();
     if (!deskScreen.classList.contains("hidden")) audio.startAmbient();
     if (state.musicEnabled) audio.startMusic();
     if (state.activeView === "radio") {
       audio.startRadioNoise();
-      audio.updateRadioClarity(getClosestSignal(state.radioFreq, state.radioMod).strength);
+      const closest = getClosestSignal(state.radioFreq, state.radioMod);
+      audio.updateRadioClarity(closest.strength, closest.signal?.id);
     }
   }
   syncHudButtons();
@@ -1887,7 +2316,7 @@ deskAmbientBtn.addEventListener("click", () => {
 });
 
 deskExitBtn.addEventListener("click", () => {
-  audio.playBlip(420);
+  audio.playSwitch();
   closeAllViews();
   clearOverloadBodyFx();
   audio.stopAmbient();
@@ -1923,7 +2352,7 @@ const SHORTCUTS = {
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && state.activeView && !state.exploded) {
-    audio.playBlip(460);
+    audio.playRelay(1300, 0.07);
     closeAllViews();
     return;
   }
