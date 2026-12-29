@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>ФУЛ // Кабинет учёта ГРК-01</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -56,7 +56,7 @@
           </header>
 
           <div class="paper-copy">
-            <p>Настоящим бланком удостоверяется личность сотрудника, получающего доступ к терминалу ЛРВ-57, Временному уставу, рабочему блокноту и посту радиоконтроля «Волна-7».</p>
+            <p>Настоящим бланком удостоверяется личность сотрудника, получающего доступ к терминалу ЛРВ-57, энергощиту яруса -4, лотку донесений, Временному уставу, блокноту и посту радиоконтроля «Волна-7».</p>
             <p>Вынос копий за гермошлюз уровня 0 запрещён чрезвычайным протоколом преемственности.</p>
           </div>
 
@@ -81,7 +81,7 @@
               <div class="sign-note">Подпись заявителя</div>
             </div>
 
-            <div id="stamp-dropzone" class="stamp-dropzone">
+            <div id="stamp-dropzone" class="stamp-dropzone" role="button" tabindex="0" aria-label="Поле для печати">
               <span class="dropzone-label">М. П.<br>МЕСТО ПЕЧАТИ</span>
               <div id="stamp-imprint" class="stamp-imprint" aria-hidden="true">
                 <svg viewBox="0 0 180 180" width="154" height="154" filter="url(#ink-grunge)">
@@ -107,7 +107,7 @@
             </div>
           </div>
 
-          <div id="gate-status" class="gate-status">Впишите имя в бланк и перетащите печать на поле «М. П.».</div>
+          <div id="gate-status" class="gate-status">Впишите имя и перетащите печать на поле «М. П.» (или нажмите на него на телефоне).</div>
         </div>
       </div>
 
@@ -176,26 +176,30 @@
       </div>
       <div class="hud-right">
         <button id="desk-lamp-btn" type="button" class="hud-btn">ЛАМПА: ВКЛ</button>
-        <button id="desk-ambient-btn" type="button" class="hud-btn">ГУЛ БУНКЕРА: ВКЛ</button>
+        <button id="desk-ambient-btn" type="button" class="hud-btn">ГУЛ: ВКЛ</button>
         <button id="desk-sound-btn" type="button" class="hud-btn">ЗВУК: ВКЛ</button>
-        <button id="desk-exit-btn" type="button" class="hud-btn hud-btn-warn">СДАТЬ ПРОПУСК</button>
+        <button id="desk-exit-btn" type="button" class="hud-btn hud-btn-warn">ВЫХОД</button>
       </div>
     </header>
 
     <div id="desk-hover-prompt" class="desk-hover-prompt">
-      НАВЕДИТЕ НА ПРЕДМЕТ НА СТОЛЕ И НАЖМИТЕ ДЛЯ ВЗАИМОДЕЙСТВИЯ
+      НАЖМИТЕ НА ПРЕДМЕТ НА СТОЛЕ ИЛИ ВЫБЕРИТЕ РАЗДЕЛ ВНИЗУ
     </div>
 
     <footer class="desk-hud-bottom">
       <div class="quick-dock">
-        <button type="button" class="dock-btn" data-open="terminal">[1] ТЕРМИНАЛ ЛРВ-57</button>
-        <button type="button" class="dock-btn" data-open="charter">[2] УСТАВ ФУЛ</button>
-        <button type="button" class="dock-btn" data-open="notebook">[3] БЛОКНОТ</button>
-        <button type="button" class="dock-btn" data-open="radio">[4] РАДИО «ВОЛНА-7»</button>
+        <button type="button" class="dock-btn" data-open="terminal">[1] ТЕРМИНАЛ</button>
+        <button type="button" class="dock-btn" data-open="reactor">[2] РЕАКТОР</button>
+        <button type="button" class="dock-btn" data-open="dispatches">[3] ДОНЕСЕНИЯ</button>
+        <button type="button" class="dock-btn" data-open="charter">[4] УСТАВ</button>
+        <button type="button" class="dock-btn" data-open="notebook">[5] БЛОКНОТ</button>
+        <button type="button" class="dock-btn" data-open="radio">[6] РАДИО</button>
       </div>
       <div class="desk-progress">
         <span>ОМЕГА: <strong id="desk-omega-status">ЗАКРЫТ</strong></span>
         <span>ЭФИР: <strong id="desk-signals-status">0/4</strong></span>
+        <span>СМЕНЫ: <strong id="desk-reactor-status">0/4</strong></span>
+        <span>ВИЗЫ: <strong id="desk-dispatch-status">0/10</strong></span>
       </div>
     </footer>
   </section>
@@ -219,7 +223,7 @@
           <div class="term-id-block">
             <img src="assets/emblem.png" alt="Герб ФУЛ" class="term-emblem" onerror="this.style.display='none'">
             <div>
-              <div class="term-sys">LARVINIA-OS v4.2 // ГОСУДАРСТВЕННЫЙ РЕЗЕРВНЫЙ КОМПЛЕКС 01</div>
+              <div class="term-sys">LARVINIA-OS v4.3 // ГОСУДАРСТВЕННЫЙ РЕЗЕРВНЫЙ КОМПЛЕКС 01</div>
               <div class="term-title">ФЕДЕРАЛЬНОЕ УПРАВЛЕНИЕ ЛАРВИНИИ — ТЕРМИНАЛ ЛРВ-57</div>
             </div>
           </div>
@@ -247,7 +251,7 @@
               <aside class="term-sidebar">
                 <div class="bar-label">== РЕЕСТР ОБЪЕДИНЕНИЙ [06] ==</div>
                 <div id="faction-nav" class="faction-nav"></div>
-                <div class="sidebar-footnote">Клавиши ↑ / ↓ для перебора досье</div>
+                <div class="sidebar-footnote">Клавиши ↑ / ↓ или нажатие для перебора</div>
               </aside>
               <div id="dossier-content" class="term-dossier" tabindex="0"></div>
             </div>
@@ -259,14 +263,15 @@
                 <div class="map3d-toolbar">
                   <div id="map-floor-btns" class="floor-bar"></div>
                   <div class="map-view-actions">
-                    <button id="map-autorotate-btn" type="button" class="floor-btn active">АВТОВРАЩЕНИЕ: ВКЛ</button>
-                    <button id="map-resetcam-btn" type="button" class="floor-btn">СБРОС ВИДА</button>
+                    <button id="map-labels-btn" type="button" class="floor-btn active">ПОДПИСИ: ВКЛ</button>
+                    <button id="map-autorotate-btn" type="button" class="floor-btn active">ВРАЩЕНИЕ: ВКЛ</button>
+                    <button id="map-resetcam-btn" type="button" class="floor-btn">СБРОС</button>
                   </div>
                 </div>
 
                 <div id="bunker-3d-mount" class="bunker-3d-mount">
-                  <div class="map3d-hud-tl">ГРК-01 // 5 ЯРУСОВ • 20 СЕКТОРОВ • ГЛУБИНА ДО -82 М</div>
-                  <div class="map3d-hud-bl">ЛКМ + ТЯНУТЬ: ВРАЩЕНИЕ • КОЛЕСО: ЗУМ • КЛИК: ВЫБОР СЕКТОРА</div>
+                  <div class="map3d-hud-tl">ГРК-01 // 6 ЯРУСОВ • 24 СЕКТОРА • ГЛУБИНА ДО -104 М</div>
+                  <div class="map3d-hud-bl">ТЯНУТЬ: ВРАЩЕНИЕ • КОЛЕСО / ЩИПОК: ЗУМ • НАЖАТИЕ: СЕКТОР</div>
                 </div>
 
                 <div id="map-room-pills" class="map-room-pills"></div>
@@ -283,7 +288,7 @@
 
         <footer class="term-statusline">
           <span>ШЛЮЗ-01: ЗАКРЫТ</span>
-          <span>ГЛУБИНА: 5 ЯРУСОВ (-82 м)</span>
+          <span>ГЛУБИНА: 6 ЯРУСОВ (-104 м)</span>
           <span>ВНЕШНЯЯ СВЯЗЬ: НЕТ НЕСУЩЕЙ</span>
           <span>ШТАТ: 320</span>
         </footer>
@@ -301,10 +306,83 @@
     </div>
   </div>
 
+  <div id="reactor-view" class="overlay-view hidden">
+    <div class="reactor-shell">
+      <div class="reactor-hardware">
+        <div class="radio-top-strip">
+          <span>ЩИТ ЭНЕРГОУЗЛА ГРК-01 // ЯРУС -4 • РАСПРЕДЕЛЕНИЕ МОЩНОСТИ</span>
+          <button type="button" class="hw-btn hw-btn-back" data-close-view>НАЗАД НА СТОЛ</button>
+        </div>
+
+        <div id="reactor-scenario-tabs" class="reactor-scenario-tabs"></div>
+
+        <div class="reactor-summary-bar">
+          <div id="reactor-brief" class="reactor-brief"></div>
+          <div class="reactor-meter-box">
+            <div class="reactor-meter-head">
+              <span>НАГРУЗКА: <strong id="reactor-used-val">0</strong> / <strong id="reactor-max-val">100</strong> ЕД.</span>
+              <span id="reactor-status-badge" class="reactor-badge">БАЛАНС</span>
+            </div>
+            <div class="reactor-meter-track">
+              <div id="reactor-bar-fill" class="reactor-bar-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="reactor-circuits-grid" class="reactor-circuits-grid"></div>
+
+        <div class="reactor-footer-bar">
+          <div id="reactor-feedback" class="reactor-feedback">Подберите нагрузку для всех 6 контуров выше порога аварии и не превышайте лимит реактора.</div>
+          <div class="reactor-footer-actions">
+            <button id="reactor-reset-btn" type="button" class="hw-btn">СБРОС КОНТУРОВ</button>
+            <button id="reactor-commit-btn" type="button" class="radio-lock-btn">УТВЕРДИТЬ РЕЖИМ СМЕНЫ</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="dispatches-view" class="overlay-view hidden">
+    <div class="dispatches-shell">
+      <div class="view-topbar">
+        <span>ЛОТОК СЛУЖЕБНЫХ ДОНЕСЕНИЙ // КАНЦЕЛЯРИЯ ГОССОВЕТА (<span id="dispatch-counter">0/10</span>)</span>
+        <div class="topbar-btn-group">
+          <button id="dispatch-reset-btn" type="button" class="close-paper-btn">[НАЧАТЬ ЗАНОВО]</button>
+          <button type="button" class="close-paper-btn" data-close-view>[НАЗАД НА СТОЛ]</button>
+        </div>
+      </div>
+
+      <div id="dispatch-metrics-bar" class="dispatch-metrics-bar"></div>
+
+      <div class="dispatch-workspace">
+        <div id="dispatch-card-area" class="dispatch-card-area"></div>
+
+        <aside class="dispatch-side">
+          <div class="dispatch-stamps-panel">
+            <div class="dispatch-side-head">РЕЗОЛЮЦИЯ КАНЦЕЛЯРИИ</div>
+            <div class="stamp-action-row">
+              <button id="dispatch-approve-btn" type="button" class="decision-stamp stamp-approve">ОДОБРИТЬ</button>
+              <button id="dispatch-reject-btn" type="button" class="decision-stamp stamp-reject">ОТКЛОНИТЬ</button>
+            </div>
+            <button id="dispatch-next-btn" type="button" class="dispatch-next-btn hidden">СЛЕДУЮЩЕЕ ДОНЕСЕНИЕ →</button>
+            <div id="dispatch-outcome-box" class="dispatch-outcome-box">
+              Изучите запрос ведомства и поставьте визу. Каждое решение меняет баланс комплекса.
+            </div>
+          </div>
+
+          <div class="dispatch-log-wrap">
+            <div class="dispatch-side-head">ЖУРНАЛ ПРИНЯТЫХ РЕШЕНИЙ</div>
+            <div id="dispatch-history-list" class="dispatch-history-list"></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
   <div id="charter-view" class="overlay-view hidden">
     <div class="charter-shell">
       <div class="view-topbar">
-        <span>ПАПКА № 00-У // ВРЕМЕННЫЙ УСТАВ ФЕДЕРАЛЬНОГО УПРАВЛЕНИЯ ЛАРВИНИИ</span>
+        <span>ПАПКА № 00-У // ВРЕМЕННЫЙ УСТАВ ФЕДЕРАЛЬНОГО УПРАВЛЕНИЯ ЛАРВИНИИ (9 ГЛАВ)</span>
         <button type="button" class="close-paper-btn" data-close-view>[ЗАКРЫТЬ ПАПКУ]</button>
       </div>
       <div class="charter-workspace">
