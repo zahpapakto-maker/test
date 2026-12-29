@@ -12,19 +12,28 @@ import {
   MINISTRIES,
   FACTIONS,
   CLASSIFIED_FILES,
-  HACK_WORD_POOL
+  HACK_WORD_POOL,
+  SECRET_RADIO_SIGNAL,
+  VALENTINE_NOTE,
+  OVERLOAD_EFFECTS
 } from "./data.js";
 import { CrtShaderOverlay } from "./shaders.js";
 import { DeskScene3D, BunkerMap3D } from "./scene3d.js";
+import { ShelterSimulator } from "./shelter.js";
 
-const THEMES = [
+const ALL_RADIO_SIGNALS = [...RADIO_SIGNALS, SECRET_RADIO_SIGNAL];
+const HAZARD_CLASSES = Object.values(OVERLOAD_EFFECTS).map((e) => e.fxClass);
+
+const BASE_THEMES = [
   { id: "green", label: "ЛЮМИНОФОР: ЗЕЛЁНЫЙ" },
   { id: "amber", label: "ЛЮМИНОФОР: ЯНТАРЬ" },
   { id: "white", label: "ЛЮМИНОФОР: АРХИВ" }
 ];
+const VALENTINE_THEME = { id: "valentine", label: "ЛЮМИНОФОР: D4C" };
 
 const state = {
   agentName: "",
+  isValentine: false,
   activeView: null,
   activeTab: "lore",
   activeFaction: 0,
@@ -35,9 +44,11 @@ const state = {
   themeIndex: 0,
   soundEnabled: true,
   ambientEnabled: true,
+  musicEnabled: false,
   lampOn: true,
   isStamped: false,
   bootedOnce: false,
+  exploded: false,
   classifiedUnlocked: sessionStorage.getItem("ful_classified_ok") === "1",
   foundSignals: new Set(JSON.parse(sessionStorage.getItem("ful_signals") || "[]")),
   radioFreq: 95.0,
@@ -65,6 +76,19 @@ const state = {
 };
 
 const $ = (id) => document.getElementById(id);
+
+function isValentineName(name) {
+  return /андрей\s+валентайн|andrey\s+valentine/i.test(name.trim());
+}
+
+function getAvailableThemes() {
+  return state.isValentine ? [...BASE_THEMES, VALENTINE_THEME] : BASE_THEMES;
+}
+
+function getCurrentTheme() {
+  const list = getAvailableThemes();
+  return list[state.themeIndex % list.length];
+}
 
 function resetDispatchState() {
   state.dispatchIdx = 0;
@@ -94,6 +118,9 @@ class BunkerAudio {
     this.ctx = null;
     this.ambientNodes = null;
     this.radioStatic = null;
+    this.musicTimer = null;
+    this.musicStep = 0;
+    this.bgmEl = $("custom-bgm");
   }
 
   ensure() {
@@ -114,7 +141,7 @@ class BunkerAudio {
     humOsc.type = "sine";
     humOsc.frequency.value = 54;
     const humGain = ctx.createGain();
-    humGain.gain.value = 0.024;
+    humGain.gain.value = 0.022;
 
     const bufSize = ctx.sampleRate * 2;
     const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
@@ -130,13 +157,12 @@ class BunkerAudio {
     ventFilter.frequency.value = 210;
 
     const ventGain = ctx.createGain();
-    ventGain.gain.value = 0.028;
+    ventGain.gain.value = 0.026;
 
     humOsc.connect(humGain).connect(ctx.destination);
     ventSrc.connect(ventFilter).connect(ventGain).connect(ctx.destination);
     humOsc.start();
     ventSrc.start();
-
     this.ambientNodes = { humOsc, ventSrc };
   }
 
@@ -147,6 +173,70 @@ class BunkerAudio {
       this.ambientNodes.ventSrc.stop();
     } catch (_) {}
     this.ambientNodes = null;
+  }
+
+  async startMusic() {
+    if (!state.soundEnabled || !state.musicEnabled) return;
+    if (this.bgmEl) {
+      try {
+        this.bgmEl.volume = 0.35;
+        await this.bgmEl.play();
+        return;
+      } catch (_) {}
+    }
+    this._startSynthMusic();
+  }
+
+  _startSynthMusic() {
+    if (this.musicTimer) return;
+    const chords = [
+      [146.83, 220.0, 261.63, 329.63],
+      [116.54, 174.61, 220.0, 293.66],
+      [130.81, 196.0, 233.08, 293.66],
+      [110.0, 164.81, 220.0, 277.18]
+    ];
+
+    const playChord = () => {
+      if (!state.soundEnabled || !state.musicEnabled) return;
+      const ctx = this.ensure();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const notes = chords[this.musicStep % chords.length];
+      this.musicStep += 1;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 480;
+      filter.connect(ctx.destination);
+
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = i === 0 ? "triangle" : "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(i === 0 ? 0.032 : 0.016, now + 0.8);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 3.4);
+        osc.connect(gain).connect(filter);
+        osc.start(now);
+        osc.stop(now + 3.5);
+      });
+    };
+
+    playChord();
+    this.musicTimer = setInterval(playChord, 3300);
+  }
+
+  stopMusic() {
+    if (this.bgmEl) {
+      try {
+        this.bgmEl.pause();
+      } catch (_) {}
+    }
+    if (this.musicTimer) {
+      clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
   }
 
   startRadioNoise() {
@@ -181,7 +271,6 @@ class BunkerAudio {
     tone.connect(toneGain).connect(ctx.destination);
     src.start();
     tone.start();
-
     this.radioStatic = { src, tone, noiseGain, toneGain };
   }
 
@@ -200,6 +289,71 @@ class BunkerAudio {
       this.radioStatic.tone.stop();
     } catch (_) {}
     this.radioStatic = null;
+  }
+
+  playExplosion() {
+    if (!state.soundEnabled) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = "sawtooth";
+    sub.frequency.setValueAtTime(115, now);
+    sub.frequency.exponentialRampToValueAtTime(18, now + 1.45);
+    subGain.gain.setValueAtTime(0.55, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
+    sub.connect(subGain).connect(ctx.destination);
+    sub.start(now);
+    sub.stop(now + 1.55);
+
+    const size = Math.floor(ctx.sampleRate * 1.6);
+    const buf = ctx.createBuffer(1, size, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < size; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (size * 0.38));
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(900, now);
+    lp.frequency.exponentialRampToValueAtTime(140, now + 1.4);
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.55, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 1.55);
+    noise.connect(lp).connect(nGain).connect(ctx.destination);
+    noise.start(now);
+
+    for (let k = 0; k < 14; k++) {
+      const t = now + 0.5 + Math.random() * 1.4;
+      const gOsc = ctx.createOscillator();
+      const gGain = ctx.createGain();
+      gOsc.type = "square";
+      gOsc.frequency.value = 1800 + Math.random() * 900;
+      gGain.gain.setValueAtTime(0.04, t);
+      gGain.gain.exponentialRampToValueAtTime(0.001, t + 0.012);
+      gOsc.connect(gGain).connect(ctx.destination);
+      gOsc.start(t);
+      gOsc.stop(t + 0.015);
+    }
+  }
+
+  playAlarm() {
+    if (!state.soundEnabled) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(440, now);
+    osc.frequency.setValueAtTime(320, now + 0.14);
+    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.32);
   }
 
   playStamp() {
@@ -286,14 +440,17 @@ const paperSheet = $("paper-sheet");
 const nameInput = $("agent-name");
 const liveSignature = $("live-signature");
 const stampDropzone = $("stamp-dropzone");
+const stampImprint = $("stamp-imprint");
 const draggableStamp = $("draggable-stamp");
 const stampDock = $("stamp-dock");
 const gateStatus = $("gate-status");
 const bootOverlay = $("boot-overlay");
 const bootLog = $("boot-log");
+const valentineToast = $("valentine-toast");
 
 const deskUserChip = $("desk-user-chip");
 const deskClock = $("desk-clock");
+const deskMusicBtn = $("desk-music-btn");
 const deskLampBtn = $("desk-lamp-btn");
 const deskAmbientBtn = $("desk-ambient-btn");
 const deskSoundBtn = $("desk-sound-btn");
@@ -303,14 +460,16 @@ const deskOmegaStatus = $("desk-omega-status");
 const deskSignalsStatus = $("desk-signals-status");
 const deskReactorStatus = $("desk-reactor-status");
 const deskDispatchStatus = $("desk-dispatch-status");
+const deskShelterStatus = $("desk-shelter-status");
 
 const terminalView = $("terminal-view");
+const shelterView = $("shelter-view");
 const reactorView = $("reactor-view");
 const dispatchesView = $("dispatches-view");
 const charterView = $("charter-view");
 const notebookView = $("notebook-view");
 const radioView = $("radio-view");
-const ALL_VIEWS = [terminalView, reactorView, dispatchesView, charterView, notebookView, radioView];
+const ALL_VIEWS = [terminalView, shelterView, reactorView, dispatchesView, charterView, notebookView, radioView];
 
 const userBadge = $("user-badge");
 const termClock = $("term-clock");
@@ -320,6 +479,7 @@ const factionNav = $("faction-nav");
 const dossierContent = $("dossier-content");
 
 const mapFloorBtns = $("map-floor-btns");
+const mapInspectBtn = $("map-inspect-btn");
 const mapLabelsBtn = $("map-labels-btn");
 const mapAutoRotateBtn = $("map-autorotate-btn");
 const mapResetCamBtn = $("map-resetcam-btn");
@@ -340,11 +500,40 @@ const radioLogList = $("radio-log-list");
 const nbUserNote = $("nb-user-note");
 const nbSaveHint = $("nb-save-hint");
 
+const explosionOverlay = $("explosion-overlay");
+const explosionFlash = $("explosion-flash");
+const explosionCard = $("explosion-card");
+const explosionReason = $("explosion-reason");
+
 const crtShader = new CrtShaderOverlay($("crt-glsl-canvas"));
 let deskScene = null;
 let bunkerMap3D = null;
+let shelterSim = null;
+
+function applyCurrentTheme() {
+  const cur = getCurrentTheme();
+  if (cur.id === "green") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.setAttribute("data-theme", cur.id);
+  themeToggle.textContent = cur.label;
+  crtShader.setTheme(cur.id);
+  if (deskScene) deskScene.setPhosphorTheme(cur.id);
+  if (bunkerMap3D) bunkerMap3D.setTheme(cur.id);
+}
+
+function updateStampVisualForName(rawName) {
+  const isVal = isValentineName(rawName);
+  stampImprint.classList.toggle("is-valentine", isVal);
+  $("gate-clearance-label").textContent = isVal
+    ? "ПРОТОКОЛ: ПРЕДСЕДАТЕЛЬ // D4C"
+    : "ДОПУСК «А» / ПРЕЕМСТВЕННОСТЬ";
+  $("stamp-svg-top").textContent = isVal ? "ПРОТОКОЛ ПЕРВОЙ САЛФЕТКИ" : "ФЕДЕРАЛЬНОЕ УПРАВЛЕНИЕ";
+  $("stamp-svg-bot").textContent = isVal ? "★ ПРЕДСЕДАТЕЛЬ ★" : "★ ЛАРВИНИЯ ★";
+  $("stamp-svg-mid1").textContent = isVal ? "D4C" : "ДОПУСК";
+  $("stamp-svg-mid2").textContent = isVal ? "ПОЛНОМОЧИЯ" : "ГРК-01";
+}
 
 function syncHudButtons() {
+  deskMusicBtn.textContent = state.musicEnabled ? "МУЗЫКА: ВКЛ" : "МУЗЫКА: ВЫКЛ";
   deskLampBtn.textContent = state.lampOn ? "ЛАМПА: ВКЛ" : "ЛАМПА: ВЫКЛ";
   deskAmbientBtn.textContent = state.ambientEnabled ? "ГУЛ: ВКЛ" : "ГУЛ: ВЫКЛ";
   deskSoundBtn.textContent = state.soundEnabled ? "ЗВУК: ВКЛ" : "ЗВУК: ВЫКЛ";
@@ -352,11 +541,17 @@ function syncHudButtons() {
 }
 
 function updateDeskProgress() {
-  deskUserChip.textContent = `СОТРУДНИК: ${state.agentName.toUpperCase()}`;
+  deskUserChip.textContent = state.isValentine
+    ? `ПРЕДСЕДАТЕЛЬ: ${state.agentName.toUpperCase()} [D4C]`
+    : `СОТРУДНИК: ${state.agentName.toUpperCase()}`;
   deskOmegaStatus.textContent = state.classifiedUnlocked ? "ОТКРЫТ" : "ЗАКРЫТ";
-  deskSignalsStatus.textContent = `${state.foundSignals.size}/${RADIO_SIGNALS.length}`;
+  deskSignalsStatus.textContent = `${state.foundSignals.size}/${ALL_RADIO_SIGNALS.length}`;
   deskReactorStatus.textContent = `${state.reactorCompleted.size}/${REACTOR_CONFIG.scenarios.length}`;
   deskDispatchStatus.textContent = `${state.dispatchHistory.length}/${DISPATCH_CASES.length}`;
+  if (shelterSim) {
+    const sum = shelterSim.getSummary();
+    deskShelterStatus.textContent = `Ц.${sum.cycle} (${sum.avg}%)`;
+  }
 }
 
 function returnStampToDock() {
@@ -376,6 +571,7 @@ function executeStampSequence(agentName) {
   if (state.isStamped) return;
   state.isStamped = true;
   nameInput.disabled = true;
+  updateStampVisualForName(agentName);
 
   const rect = stampDropzone.getBoundingClientRect();
   if (draggableStamp.parentElement !== document.body) {
@@ -394,7 +590,9 @@ function executeStampSequence(agentName) {
     paperSheet.classList.remove("sheet-shake");
     void paperSheet.offsetWidth;
     paperSheet.classList.add("sheet-shake");
-    gateStatus.textContent = "ПЕЧАТЬ ПРИНЯТА. ВХОД В КАБИНЕТ УЧЁТА ГРК-01...";
+    gateStatus.textContent = isValentineName(agentName)
+      ? "ОСОБАЯ ПЕЧАТЬ ПРИНЯТА. ОТКРЫТ ДОСТУП ПРЕДСЕДАТЕЛЯ..."
+      : "ПЕЧАТЬ ПРИНЯТА. ВХОД В КАБИНЕТ УЧЁТА ГРК-01...";
     gateStatus.className = "gate-status is-ok";
     sessionStorage.setItem("ful_agent_name", agentName);
   }, 85);
@@ -471,9 +669,12 @@ draggableStamp.addEventListener("keydown", (e) => {
 nameInput.addEventListener("input", () => {
   const val = nameInput.value.trim();
   liveSignature.textContent = val || "\u00A0";
+  updateStampVisualForName(val);
   if (val) {
     nameInput.classList.remove("input-error");
-    gateStatus.textContent = "Бланк заполнен. Перетащите печать на «М. П.» или нажмите на поле.";
+    gateStatus.textContent = isValentineName(val)
+      ? "Обнаружен Председатель Госсовета. Ставьте печать для активации D4C."
+      : "Бланк заполнен. Перетащите печать на «М. П.» или нажмите на поле.";
     gateStatus.className = "gate-status";
   }
 });
@@ -485,13 +686,48 @@ function toggleLamp() {
   syncHudButtons();
 }
 
+function showValentineBanner() {
+  valentineToast.classList.remove("hidden");
+  setTimeout(() => valentineToast.classList.add("hidden"), 5200);
+}
+
 function enterDesk(agentName) {
   state.agentName = agentName;
-  userBadge.textContent = `СЕССИЯ: ${agentName.toUpperCase()}`;
+  state.isValentine = isValentineName(agentName);
+
+  if (state.isValentine) {
+    state.classifiedUnlocked = true;
+    sessionStorage.setItem("ful_classified_ok", "1");
+    state.themeIndex = 3;
+    showValentineBanner();
+  } else if (state.themeIndex >= BASE_THEMES.length) {
+    state.themeIndex = 0;
+  }
+
+  userBadge.textContent = state.isValentine
+    ? `ПРЕДСЕДАТЕЛЬ: ${agentName.toUpperCase()} [D4C]`
+    : `СЕССИЯ: ${agentName.toUpperCase()}`;
+
   gateScreen.classList.add("hidden");
   deskScreen.classList.remove("hidden");
-  updateDeskProgress();
-  syncHudButtons();
+
+  if (!shelterSim) {
+    shelterSim = new ShelterSimulator($("shelter-mount"), {
+      isValentineMode: state.isValentine,
+      onSound(kind) {
+        if (kind === "collect") audio.playBlip(880, 0.05, 0.045);
+        else if (kind === "upgrade") audio.playBlip(1020, 0.08, 0.055);
+        else if (kind === "alarm") audio.playAlarm();
+        else if (kind === "error") audio.playBlip(220, 0.07, 0.05);
+        else audio.playSwitch();
+      },
+      onUpdateProgress(sum) {
+        deskShelterStatus.textContent = `Ц.${sum.cycle} (${sum.avg}%)`;
+      }
+    });
+  } else {
+    shelterSim.setValentineMode(state.isValentine);
+  }
 
   if (!deskScene) {
     deskScene = new DeskScene3D(desk3dMount, {
@@ -506,7 +742,12 @@ function enterDesk(agentName) {
       }
     });
   }
+
+  deskScene.setValentineMode(state.isValentine);
   deskScene.setLamp(state.lampOn);
+  applyCurrentTheme();
+  updateDeskProgress();
+  syncHudButtons();
   deskScene.resetCamera();
   deskScene.start();
   audio.startAmbient();
@@ -520,6 +761,7 @@ function stopViewBackgroundTasks() {
   audio.stopRadioNoise();
   crtShader.stop();
   if (bunkerMap3D) bunkerMap3D.stop();
+  if (shelterSim) shelterSim.stop();
 }
 
 function closeAllViews() {
@@ -543,10 +785,12 @@ function openTerminalWithBoot() {
   bootLog.textContent = "";
 
   const lines = [
-    "LARVINIA-OS v4.3 // ЗАПУСК ТЕРМИНАЛА ЛРВ-57",
+    "LARVINIA-OS v4.5 // ЗАПУСК ТЕРМИНАЛА ЛРВ-57",
     "ИНИЦИАЛИЗАЦИЯ GLSL КИНЕСКОПА .................. [OK]",
-    `ПОЛЬЗОВАТЕЛЬ: ${state.agentName.toUpperCase()}`,
-    "ЗАГРУЗКА 3D-МОДЕЛИ ГРК-01 (6 ЯРУСОВ / 24 СЕКТ.) [OK]",
+    state.isValentine
+      ? `ОСОБЫЙ ДОПУСК: ${state.agentName.toUpperCase()} // ПРОТОКОЛ D4C`
+      : `ПОЛЬЗОВАТЕЛЬ: ${state.agentName.toUpperCase()}`,
+    "ЗАГРУЗКА 3D-МОДЕЛИ ГРК-01 (6 ЯРУСОВ / ИНТЕРЬЕР) [OK]",
     "ПЕРЕХОД В РАБОЧИЙ РЕЖИМ..."
   ];
 
@@ -580,9 +824,16 @@ function openView(name) {
     renderMinistriesTab();
     renderClassifiedTab();
     terminalView.classList.remove("hidden");
-    crtShader.setTheme(THEMES[state.themeIndex].id);
+    crtShader.setTheme(getCurrentTheme().id);
     crtShader.start();
     if (state.activeTab === "map") activateBunkerMap3D();
+  } else if (name === "shelter") {
+    audio.playSwitch();
+    shelterView.classList.remove("hidden");
+    if (shelterSim) {
+      shelterSim.setValentineMode(state.isValentine);
+      shelterSim.start();
+    }
   } else if (name === "reactor") {
     audio.playSwitch();
     renderReactorView();
@@ -626,6 +877,8 @@ document.querySelectorAll("[data-close-view]").forEach((btn) => {
   });
 });
 
+/* ---------------- РЕАКТОР: ПЕРЕГРУЗ СИСТЕМ И ВЗРЫВ ЯДРА ---------------- */
+
 function getActiveCircuits() {
   const scen = REACTOR_CONFIG.scenarios[state.reactorScenarioIdx];
   return REACTOR_CONFIG.circuits.map((c) => {
@@ -633,6 +886,43 @@ function getActiveCircuits() {
     return { ...c, minSafe: ov.minSafe ?? c.minSafe, optimal: ov.optimal ?? c.optimal };
   });
 }
+
+function clearOverloadBodyFx() {
+  document.body.classList.remove(...HAZARD_CLASSES);
+  if (deskScene) deskScene.setEmergencyMode(false);
+  if (bunkerMap3D) bunkerMap3D.setOverloadAlert(false);
+}
+
+function triggerReactorExplosion(reasonText) {
+  if (state.exploded) return;
+  state.exploded = true;
+  audio.stopMusic();
+  audio.playExplosion();
+
+  explosionReason.textContent = reasonText;
+  explosionCard.classList.add("hidden");
+  explosionFlash.classList.remove("boom");
+  explosionOverlay.classList.remove("hidden", "is-shaking");
+  void explosionOverlay.offsetWidth;
+  explosionOverlay.classList.add("is-shaking");
+  explosionFlash.classList.add("boom");
+
+  setTimeout(() => {
+    explosionCard.classList.remove("hidden");
+  }, 1250);
+}
+
+$("explosion-reboot-btn").addEventListener("click", () => {
+  state.exploded = false;
+  audio.playBlip(840, 0.08, 0.06);
+  clearOverloadBodyFx();
+  initReactorValues(state.reactorScenarioIdx);
+  explosionOverlay.classList.add("hidden");
+  explosionOverlay.classList.remove("is-shaking");
+  explosionFlash.classList.remove("boom");
+  if (state.musicEnabled && state.soundEnabled) audio.startMusic();
+  renderReactorView();
+});
 
 function renderReactorView() {
   const scenTabs = $("reactor-scenario-tabs");
@@ -658,10 +948,12 @@ function renderReactorView() {
   gridEl.innerHTML = circuits
     .map((c) => {
       const val = state.reactorValues[c.id];
+      const ov = OVERLOAD_EFFECTS[c.id];
       const markPct = Math.round((c.minSafe / c.max) * 100);
       const valPct = Math.round((val / c.max) * 100);
-      const cls = val < c.minSafe ? "is-low" : val >= c.optimal ? "is-optimal" : "";
-      const tag = val < c.minSafe ? "НИЖЕ НОРМЫ" : val >= c.optimal ? "ОПТИМУМ" : "ДОПУСТИМО";
+      const isOver = ov && val >= ov.threshold;
+      const cls = isOver ? "is-over" : val < c.minSafe ? "is-low" : val >= c.optimal ? "is-optimal" : "";
+      const tag = isOver ? "ПЕРЕГРУЗ!" : val < c.minSafe ? "НИЖЕ НОРМЫ" : val >= c.optimal ? "ОПТИМУМ" : "ДОПУСТИМО";
       return `
         <div class="circuit-card ${cls}" data-cid="${c.id}">
           <div class="circuit-top">
@@ -680,7 +972,7 @@ function renderReactorView() {
             <div class="circuit-min-mark" style="left:${markPct}%"></div>
           </div>
           <div class="circuit-meta">
-            <span>МИН: ${c.minSafe} • ОПТ: ${c.optimal}</span>
+            <span>МИН: ${c.minSafe} • ПЕРЕГРУЗ: ${ov ? ov.threshold : c.max}</span>
             <span class="circuit-state-tag" data-tag="${c.id}">${tag}</span>
           </div>
         </div>`;
@@ -712,65 +1004,109 @@ function renderReactorView() {
 
 function updateReactorLiveState() {
   const scen = REACTOR_CONFIG.scenarios[state.reactorScenarioIdx];
+  const critLimit = scen.maxPower + 28;
   const circuits = getActiveCircuits();
   let used = 0;
   let lowCount = 0;
+  const activeHazards = [];
+
+  document.body.classList.remove(...HAZARD_CLASSES);
 
   circuits.forEach((c) => {
     const val = state.reactorValues[c.id];
     used += val;
+    const ov = OVERLOAD_EFFECTS[c.id];
+    const isOver = Boolean(ov && val >= ov.threshold);
     const isLow = val < c.minSafe;
-    const isOpt = val >= c.optimal;
+    const isOpt = val >= c.optimal && !isOver;
     if (isLow) lowCount += 1;
+    if (isOver) {
+      activeHazards.push(ov);
+      document.body.classList.add(ov.fxClass);
+    }
 
     const card = document.querySelector(`.circuit-card[data-cid="${c.id}"]`);
     const valEl = document.querySelector(`[data-val="${c.id}"]`);
     const fillEl = document.querySelector(`[data-fill="${c.id}"]`);
     const tagEl = document.querySelector(`[data-tag="${c.id}"]`);
     if (card) {
-      card.classList.toggle("is-low", isLow);
-      card.classList.toggle("is-optimal", !isLow && isOpt);
+      card.classList.toggle("is-over", isOver);
+      card.classList.toggle("is-low", !isOver && isLow);
+      card.classList.toggle("is-optimal", !isOver && !isLow && isOpt);
     }
     if (valEl) valEl.textContent = `${val} ед.`;
     if (fillEl) fillEl.style.width = `${Math.round((val / c.max) * 100)}%`;
-    if (tagEl) tagEl.textContent = isLow ? "НИЖЕ НОРМЫ" : isOpt ? "ОПТИМУМ" : "ДОПУСТИМО";
+    if (tagEl) tagEl.textContent = isOver ? "ПЕРЕГРУЗ!" : isLow ? "НИЖЕ НОРМЫ" : isOpt ? "ОПТИМУМ" : "ДОПУСТИМО";
   });
 
   $("reactor-used-val").textContent = String(used);
   $("reactor-max-val").textContent = String(scen.maxPower);
+  $("reactor-crit-val").textContent = String(critLimit);
 
   const badge = $("reactor-status-badge");
   const bar = $("reactor-bar-fill");
-  bar.style.width = `${Math.min(100, Math.round((used / scen.maxPower) * 100))}%`;
+  const hazardsBox = $("reactor-hazards-box");
 
-  const overload = used > scen.maxPower;
-  badge.classList.toggle("is-danger", overload);
-  badge.classList.toggle("is-warn", !overload && lowCount > 0);
-  bar.classList.toggle("is-danger", overload);
-  bar.classList.toggle("is-warn", !overload && lowCount > 0);
+  bar.style.width = `${Math.min(100, Math.round((used / critLimit) * 100))}%`;
+  const overload = used > scen.maxPower || activeHazards.length > 0;
+  const nearBoom = used >= critLimit - 8;
 
-  if (overload) badge.textContent = `ПЕРЕГРУЗ +${used - scen.maxPower}`;
+  badge.classList.toggle("is-danger", nearBoom || used > scen.maxPower);
+  badge.classList.toggle("is-warn", !nearBoom && used <= scen.maxPower && (lowCount > 0 || activeHazards.length > 0));
+  bar.classList.toggle("is-danger", nearBoom || used > scen.maxPower);
+  bar.classList.toggle("is-warn", !nearBoom && used <= scen.maxPower && (lowCount > 0 || activeHazards.length > 0));
+
+  if (used >= critLimit) badge.textContent = "КРИТ. РАЗГОН!";
+  else if (used > scen.maxPower) badge.textContent = `ПЕРЕГРУЗ +${used - scen.maxPower}`;
+  else if (activeHazards.length > 0) badge.textContent = `АВАРИЙ: ${activeHazards.length}`;
   else if (lowCount > 0) badge.textContent = `ДЕФИЦИТ (${lowCount})`;
   else badge.textContent = "БАЛАНС";
+
+  if (deskScene) deskScene.setEmergencyMode(overload);
+  if (bunkerMap3D) bunkerMap3D.setOverloadAlert(overload);
+
+  if (activeHazards.length > 0) {
+    hazardsBox.classList.remove("hidden");
+    hazardsBox.innerHTML = activeHazards
+      .map((h) => `<div><strong>[АВАРИЯ] ${h.title}:</strong> ${h.text}</div>`)
+      .join("");
+  } else {
+    hazardsBox.classList.add("hidden");
+  }
+
+  if (used >= critLimit && state.activeView === "reactor") {
+    triggerReactorExplosion(
+      `Суммарная нагрузка достигла ${used} ед. (при критическом пределе ${critLimit} ед.). Теплообменник яруса -4 не выдержал давления, произошёл тепловой взрыв энергоузла.`
+    );
+  }
 }
 
 $("reactor-reset-btn").addEventListener("click", () => {
   audio.playSwitch();
+  clearOverloadBodyFx();
   initReactorValues(state.reactorScenarioIdx);
   renderReactorView();
+  const fb = $("reactor-feedback");
+  fb.textContent = "Аварийные контуры сброшены. Энергоузел вернулся к базовым параметрам.";
+  fb.className = "reactor-feedback";
+});
+
+$("reactor-overload-btn").addEventListener("click", () => {
+  audio.playAlarm();
+  REACTOR_CONFIG.circuits.forEach((c) => { state.reactorValues[c.id] = c.max; });
+  updateReactorLiveState();
 });
 
 $("reactor-commit-btn").addEventListener("click", () => {
   const scen = REACTOR_CONFIG.scenarios[state.reactorScenarioIdx];
+  const critLimit = scen.maxPower + 28;
   const circuits = getActiveCircuits();
   const used = circuits.reduce((sum, c) => sum + state.reactorValues[c.id], 0);
   const low = circuits.filter((c) => state.reactorValues[c.id] < c.minSafe);
   const fb = $("reactor-feedback");
 
-  if (used > scen.maxPower) {
-    audio.playBlip(220, 0.1, 0.06);
-    fb.textContent = `АВАРИЙНЫЙ ОТКАЗ: превышение лимита на ${used - scen.maxPower} ед. Снизьте нагрузку на второстепенных контурах.`;
-    fb.className = "reactor-feedback is-err";
+  if (used >= critLimit) {
+    triggerReactorExplosion(`Попытка зафиксировать режим при нагрузке ${used} ед. мгновенно разрушила активную зону яруса -4.`);
     return;
   }
   if (low.length > 0) {
@@ -783,11 +1119,15 @@ $("reactor-commit-btn").addEventListener("click", () => {
   audio.playBlip(940, 0.09, 0.06);
   state.reactorCompleted.add(scen.id);
   sessionStorage.setItem("ful_reactor_done", JSON.stringify(Array.from(state.reactorCompleted)));
-  fb.textContent = `СМЕНА «${scen.title}» УТВЕРЖДЕНА. Энергоузел яруса -4 работает устойчиво (${used}/${scen.maxPower} ед.).`;
-  fb.className = "reactor-feedback is-ok";
+  fb.textContent = used > scen.maxPower
+    ? `СМЕНА «${scen.title}» УТВЕРЖДЕНА В РЕЖИМЕ ПЕРЕГРУЗА (${used}/${scen.maxPower} ед.)! Работает с авариями контуров.`
+    : `СМЕНА «${scen.title}» УТВЕРЖДЕНА. Энергоузел яруса -4 работает устойчиво (${used}/${scen.maxPower} ед.).`;
+  fb.className = used > scen.maxPower ? "reactor-feedback is-err" : "reactor-feedback is-ok";
   updateDeskProgress();
   renderReactorView();
 });
+
+/* ---------------- ДОНЕСЕНИЯ, 3D-КАРТА, УСТАВ, БЛОКНОТ, РАДИО ---------------- */
 
 function renderDispatchesView() {
   const metricsBar = $("dispatch-metrics-bar");
@@ -902,6 +1242,12 @@ function findRoomById(roomId) {
   return { floor: BUNKER_FLOORS[0], room: BUNKER_FLOORS[0].rooms[0] };
 }
 
+function syncInspectButton() {
+  const on = Boolean(bunkerMap3D && bunkerMap3D.inspectMode);
+  mapInspectBtn.classList.toggle("active", on);
+  mapInspectBtn.textContent = on ? "ОСМОТР ВНУТРИ: ВКЛ" : "ОСМОТР ВНУТРИ: ВЫКЛ";
+}
+
 function renderMapControls() {
   mapFloorBtns.innerHTML = [
     `<button type="button" class="floor-btn ${state.activeFloorFilter === "ALL" ? "active" : ""}" data-fl="ALL">ВСЕ 6 ЯРУСОВ</button>`,
@@ -921,6 +1267,7 @@ function renderMapControls() {
         const found = findRoomById(state.activeRoomId);
         bunkerMap3D.selectRoom(found.room.id, found.floor.id);
       }
+      syncInspectButton();
       renderMapControls();
       renderMapDossier();
     });
@@ -960,8 +1307,7 @@ function renderMapDossier() {
       </tbody>
     </table>
     <div><div class="term-block-title">НАЗНАЧЕНИЕ СЕКТОРА</div><p class="room-note">${room.desc}</p></div>
-    <div><div class="term-block-title">СВОДКА ДЕЖУРНОГО</div><div class="room-log">${room.log}</div></div>
-  `;
+    <div><div class="term-block-title">СВОДКА ДЕЖУРНОГО</div><div class="room-log">${room.log}</div></div>`;
 }
 
 function activateBunkerMap3D() {
@@ -969,18 +1315,27 @@ function activateBunkerMap3D() {
     bunkerMap3D = new BunkerMap3D(bunker3dMount, BUNKER_FLOORS, (roomId) => {
       audio.playBlip(790);
       state.activeRoomId = roomId;
+      syncInspectButton();
       renderMapControls();
       renderMapDossier();
     });
   }
-  bunkerMap3D.setTheme(THEMES[state.themeIndex].id);
+  bunkerMap3D.setTheme(getCurrentTheme().id);
   bunkerMap3D.setFloorFilter(state.activeFloorFilter);
   const { floor, room } = findRoomById(state.activeRoomId);
   bunkerMap3D.selectRoom(room.id, floor.id);
+  syncInspectButton();
   renderMapControls();
   renderMapDossier();
   bunkerMap3D.start();
 }
+
+mapInspectBtn.addEventListener("click", () => {
+  if (!bunkerMap3D) return;
+  audio.playBlip(720);
+  bunkerMap3D.setInspectMode(!bunkerMap3D.inspectMode);
+  syncInspectButton();
+});
 
 mapLabelsBtn.addEventListener("click", () => {
   if (!bunkerMap3D) return;
@@ -1035,7 +1390,10 @@ function renderCharter() {
 function renderNotebook() {
   const listEl = $("nb-entries-list");
   const rightEl = $("nb-page-right");
-  listEl.innerHTML = NOTEBOOK_ENTRIES
+  const entries = state.isValentine ? [VALENTINE_NOTE, ...NOTEBOOK_ENTRIES] : NOTEBOOK_ENTRIES;
+  if (!entries.some((e) => e.id === state.activeNoteId)) state.activeNoteId = entries[0].id;
+
+  listEl.innerHTML = entries
     .map((e) => `<button type="button" class="nb-entry-btn ${e.id === state.activeNoteId ? "active" : ""}" data-note="${e.id}"><small>${e.date}</small><strong>${e.title}</strong></button>`)
     .join("");
   listEl.querySelectorAll("[data-note]").forEach((btn) => {
@@ -1045,7 +1403,7 @@ function renderNotebook() {
       renderNotebook();
     });
   });
-  const active = NOTEBOOK_ENTRIES.find((n) => n.id === state.activeNoteId) || NOTEBOOK_ENTRIES[0];
+  const active = entries.find((n) => n.id === state.activeNoteId) || entries[0];
   rightEl.innerHTML = `
     <div class="nb-note-date">${active.date}</div>
     <h3 class="nb-note-title">${active.title}</h3>
@@ -1062,7 +1420,7 @@ nbUserNote.addEventListener("input", () => {
 function getClosestSignal(freq, mod) {
   let bestSignal = null;
   let bestStrength = 0;
-  RADIO_SIGNALS.forEach((sig) => {
+  ALL_RADIO_SIGNALS.forEach((sig) => {
     const cf = Math.max(0, 1 - Math.abs(freq - sig.freq) / 1.7);
     const cm = Math.max(0, 1 - Math.abs(mod - sig.mod) / 28);
     const strength = Math.round(cf * (0.34 + 0.66 * cm) * 100);
@@ -1091,13 +1449,13 @@ function updateRadioReadout() {
   } else if (strength >= 28) {
     radioHint.textContent = "Поймана слабая несущая. Подведите частоту и фильтр модуляции.";
   } else {
-    radioHint.textContent = "В эфире шум. Медленно ведите ползунок частоты (88.0 — 108.0 МГц).";
+    radioHint.textContent = "В эфире шум. Ищите несущую в диапазоне 88.0 — 108.0 МГц.";
   }
 }
 
 function renderRadioLog() {
   radioFoundNum.textContent = String(state.foundSignals.size);
-  radioLogList.innerHTML = RADIO_SIGNALS.map((sig, idx) => {
+  radioLogList.innerHTML = ALL_RADIO_SIGNALS.map((sig, idx) => {
     if (!state.foundSignals.has(sig.id)) {
       return `<div class="radio-card is-locked"><div class="radio-card-head">КАНАЛ #0${idx + 1} // НЕ ПЕРЕХВАЧЕН</div><div>Частота не определена. Ищите несущую в диапазоне 88.0–108.0 МГц.</div></div>`;
     }
@@ -1355,7 +1713,7 @@ function renderClassifiedTab() {
     el.innerHTML = `
       <div class="sec-bar">
         <h2>Сектор «Омега» — доступ открыт</h2>
-        <span class="sec-code">ГРИФ: ОСОБОЙ ВАЖНОСТИ</span>
+        <span class="sec-code">${state.isValentine ? "ДОПУСК ПРЕДСЕДАТЕЛЯ // D4C" : "ГРИФ: ОСОБОЙ ВАЖНОСТИ"}</span>
       </div>
       <div class="secret-list">
         ${CLASSIFIED_FILES.map((f) => `<article class="secret-entry"><div class="secret-meta">${f.tag}</div><h4>${f.title}</h4>${f.paragraphs.map((p) => `<p>${p}</p>`).join("")}</article>`).join("")}
@@ -1485,14 +1843,17 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
 
 themeToggle.addEventListener("click", () => {
   audio.playBlip();
-  state.themeIndex = (state.themeIndex + 1) % THEMES.length;
-  const cur = THEMES[state.themeIndex];
-  if (cur.id === "green") document.documentElement.removeAttribute("data-theme");
-  else document.documentElement.setAttribute("data-theme", cur.id);
-  themeToggle.textContent = cur.label;
-  crtShader.setTheme(cur.id);
-  if (deskScene) deskScene.setPhosphorTheme(cur.id);
-  if (bunkerMap3D) bunkerMap3D.setTheme(cur.id);
+  const list = getAvailableThemes();
+  state.themeIndex = (state.themeIndex + 1) % list.length;
+  applyCurrentTheme();
+});
+
+deskMusicBtn.addEventListener("click", () => {
+  state.musicEnabled = !state.musicEnabled;
+  audio.playSwitch();
+  if (state.musicEnabled && state.soundEnabled) audio.startMusic();
+  else audio.stopMusic();
+  syncHudButtons();
 });
 
 function toggleSound() {
@@ -1500,9 +1861,11 @@ function toggleSound() {
   if (!state.soundEnabled) {
     audio.stopAmbient();
     audio.stopRadioNoise();
+    audio.stopMusic();
   } else {
     audio.playBlip();
     if (!deskScreen.classList.contains("hidden")) audio.startAmbient();
+    if (state.musicEnabled) audio.startMusic();
     if (state.activeView === "radio") {
       audio.startRadioNoise();
       audio.updateRadioClarity(getClosestSignal(state.radioFreq, state.radioMod).strength);
@@ -1526,36 +1889,48 @@ deskAmbientBtn.addEventListener("click", () => {
 deskExitBtn.addEventListener("click", () => {
   audio.playBlip(420);
   closeAllViews();
+  clearOverloadBodyFx();
   audio.stopAmbient();
+  audio.stopMusic();
   if (deskScene) deskScene.stop();
   sessionStorage.removeItem("ful_agent_name");
   state.isStamped = false;
+  state.isValentine = false;
+  state.musicEnabled = false;
   deskScreen.classList.add("hidden");
   gateScreen.classList.remove("hidden");
   nameInput.disabled = false;
   nameInput.value = "";
   liveSignature.textContent = "\u00A0";
+  updateStampVisualForName("");
   stampDropzone.classList.remove("is-stamped", "is-over");
   returnStampToDock();
   gateStatus.textContent = "Впишите имя и перетащите печать на поле «М. П.» (или нажмите на него на телефоне).";
   gateStatus.className = "gate-status";
+  syncHudButtons();
   nameInput.focus();
 });
 
-const SHORTCUTS = { "1": "terminal", "2": "reactor", "3": "dispatches", "4": "charter", "5": "notebook", "6": "radio" };
+const SHORTCUTS = {
+  "1": "terminal",
+  "2": "shelter",
+  "3": "reactor",
+  "4": "dispatches",
+  "5": "charter",
+  "6": "notebook",
+  "7": "radio"
+};
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && state.activeView) {
+  if (event.key === "Escape" && state.activeView && !state.exploded) {
     audio.playBlip(460);
     closeAllViews();
     return;
   }
-
   if (!state.activeView && !deskScreen.classList.contains("hidden") && SHORTCUTS[event.key]) {
     deskScene?.focusAndOpen(SHORTCUTS[event.key]);
     return;
   }
-
   if (state.activeView === "terminal" && state.activeTab === "factions") {
     if (event.key === "ArrowDown") {
       event.preventDefault();

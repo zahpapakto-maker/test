@@ -3,7 +3,8 @@ import * as THREE from "three";
 const THEME_HEX = {
   green: 0x3dff72,
   amber: 0xffb62e,
-  white: 0xd8ebff
+  white: 0xd8ebff,
+  valentine: 0xffc86b
 };
 
 function makeWoodTexture() {
@@ -44,16 +45,16 @@ function makeTerminalScreenTexture() {
   ctx.strokeRect(14, 14, 484, 356);
   ctx.fillStyle = "#3dff72";
   ctx.font = "bold 21px monospace";
-  ctx.fillText("LARVINIA-OS v4.3 // ГРК-01", 30, 58);
+  ctx.fillText("LARVINIA-OS v4.5 // ГРК-01", 30, 58);
   ctx.fillRect(30, 72, 452, 2);
   ctx.font = "17px monospace";
   const lines = [
     "> [01] ГОСУДАРСТВО И ЛОР",
     "> [02] ВНУТРЕННИЕ ФРАКЦИИ (6)",
-    "> [03] 3D-СХЕМА (6 ЯРУСОВ / 24)",
+    "> [03] 3D-БУНКЕР (ИНТЕРЬЕРЫ)",
     "> [04] ЛИЧНЫЙ СОСТАВ: 320",
     "> [05] ВЕДОМСТВА АППАРАТА",
-    "> [06] СЕКТОР ОМЕГА [ЗАКРЫТ]",
+    "> [06] СЕКТОР ОМЕГА [ДОСТУП]",
     "",
     "НАЖМИТЕ ДЛЯ ВХОДА В ТЕРМИНАЛ_"
   ];
@@ -76,7 +77,6 @@ function makeReactorFaceTexture() {
   ctx.fillStyle = "#3dff72";
   ctx.font = "bold 20px monospace";
   ctx.fillText("ЩИТ ЭНЕРГОУЗЛА // ЯРУС -4", 26, 48);
-
   const labels = ["ВОЗД", "ВОДА", "ШЛЮЗ", "МЕД", "ЖИЛ", "АРХ"];
   const heights = [108, 86, 84, 92, 68, 56];
   labels.forEach((lbl, i) => {
@@ -89,6 +89,39 @@ function makeReactorFaceTexture() {
     ctx.fillStyle = "#b8f7c7";
     ctx.font = "bold 14px monospace";
     ctx.fillText(lbl, x + 4, 218);
+  });
+  return new THREE.CanvasTexture(c);
+}
+
+function makeShelterPadTexture() {
+  const c = document.createElement("canvas");
+  c.width = 384;
+  c.height = 288;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#071409";
+  ctx.fillRect(0, 0, 384, 288);
+  ctx.strokeStyle = "#3dff72";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(10, 10, 364, 268);
+  ctx.fillStyle = "#3dff72";
+  ctx.font = "bold 19px monospace";
+  ctx.fillText("УПРАВЛЕНИЕ ГРК-01", 24, 44);
+  ctx.font = "14px monospace";
+  ctx.fillText("ШТАТ: 235 + 85 ГРАЖД.", 24, 70);
+  const bars = [
+    ["ЭНЕРГ.", 0.78, "#3dff72"],
+    ["ВОДА", 0.74, "#4ce3ff"],
+    ["ПАЙКИ", 0.72, "#ffb62e"],
+    ["МОРАЛЬ", 0.8, "#7aff9a"]
+  ];
+  bars.forEach(([lbl, pct, col], i) => {
+    const y = 104 + i * 38;
+    ctx.fillStyle = "#b8f7c7";
+    ctx.fillText(lbl, 24, y + 14);
+    ctx.strokeStyle = "rgba(61,255,114,0.45)";
+    ctx.strokeRect(108, y, 242, 18);
+    ctx.fillStyle = col;
+    ctx.fillRect(111, y + 3, 236 * pct, 12);
   });
   return new THREE.CanvasTexture(c);
 }
@@ -110,14 +143,11 @@ function makeRadioDialTexture(freq = 95.0) {
     const x = 34 + i * 86;
     ctx.fillText(m, x, 54);
     ctx.fillRect(x + 12, 66, 2, 34);
-    if (i < marks.length - 1) {
-      ctx.fillRect(x + 55, 76, 2, 20);
-    }
+    if (i < marks.length - 1) ctx.fillRect(x + 55, 76, 2, 20);
   });
   const ratio = Math.min(1, Math.max(0, (freq - 88) / 20));
-  const needleX = 46 + ratio * 430;
   ctx.fillStyle = "#e84838";
-  ctx.fillRect(needleX - 2, 20, 4, 118);
+  ctx.fillRect(46 + ratio * 430 - 2, 20, 4, 118);
   ctx.fillStyle = "#62e685";
   ctx.font = "17px monospace";
   ctx.fillText(`ВОЛНА-7 // ${freq.toFixed(1)} МГц`, 146, 134);
@@ -215,12 +245,31 @@ function makeNotebookTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+function makeNameplateTexture(isValentine = false) {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 128;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = isValentine ? "#4a2434" : "#221810";
+  ctx.fillRect(0, 0, 512, 128);
+  ctx.strokeStyle = isValentine ? "#ffd166" : "#b8964c";
+  ctx.lineWidth = 8;
+  ctx.strokeRect(8, 8, 496, 112);
+  ctx.fillStyle = isValentine ? "#ffe196" : "#dec17c";
+  ctx.textAlign = "center";
+  ctx.font = "bold 30px Georgia, serif";
+  ctx.fillText(isValentine ? "А. ВАЛЕНТАЙН // D4C" : "ГРК-01 • КАБИНЕТ УЧЁТА", 256, 62);
+  ctx.font = "bold 16px monospace";
+  ctx.fillText(isValentine ? "ПРОТОКОЛ ПЕРВОЙ САЛФЕТКИ" : "ФЕДЕРАЛЬНОЕ УПРАВЛЕНИЕ ЛАРВИНИИ", 256, 98);
+  return new THREE.CanvasTexture(c);
+}
+
 function makeRoomLabelSprite(code, shortName) {
   const c = document.createElement("canvas");
   c.width = 256;
   c.height = 64;
   const ctx = c.getContext("2d");
-  ctx.fillStyle = "rgba(3, 10, 5, 0.84)";
+  ctx.fillStyle = "rgba(3, 10, 5, 0.86)";
   ctx.fillRect(6, 10, 244, 44);
   ctx.strokeStyle = "#ffffff";
   ctx.lineWidth = 2;
@@ -241,7 +290,7 @@ function makeRoomLabelSprite(code, shortName) {
     depthTest: false
   });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(2.35, 0.58, 1);
+  sprite.scale.set(2.3, 0.56, 1);
   return { sprite, mat };
 }
 
@@ -251,6 +300,8 @@ export class DeskScene3D {
     this.callbacks = callbacks;
     this.running = false;
     this.lampOn = true;
+    this.emergencyMode = false;
+    this.valentineMode = false;
     this.hoveredAction = null;
     this.mouseNdc = new THREE.Vector2(0, 0);
     this.raycaster = new THREE.Raycaster();
@@ -258,8 +309,8 @@ export class DeskScene3D {
     this.steamParticles = [];
     this.isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
 
-    this.baseCamPos = new THREE.Vector3(0, 4.15, 6.1);
-    this.baseLookAt = new THREE.Vector3(0, 0.65, -0.1);
+    this.baseCamPos = new THREE.Vector3(0, 4.2, 6.25);
+    this.baseLookAt = new THREE.Vector3(0, 0.62, -0.05);
     this.targetCamPos = this.baseCamPos.clone();
     this.targetLookAt = this.baseLookAt.clone();
     this.currentLookAt = this.baseLookAt.clone();
@@ -275,7 +326,7 @@ export class DeskScene3D {
   _initScene() {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x090806);
-    this.scene.fog = new THREE.FogExp2(0x090806, 0.056);
+    this.scene.fog = new THREE.FogExp2(0x090806, 0.052);
 
     const w = this.mount.clientWidth || window.innerWidth;
     const h = this.mount.clientHeight || window.innerHeight;
@@ -289,7 +340,7 @@ export class DeskScene3D {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.14;
     this.mount.innerHTML = "";
     this.mount.appendChild(this.renderer.domElement);
   }
@@ -300,17 +351,17 @@ export class DeskScene3D {
     const aspect = w / Math.max(h, 1);
 
     if (aspect < 0.72) {
-      this.camera.fov = 55;
-      this.baseCamPos.set(0, 6.2, 8.9);
-      this.baseLookAt.set(0, 0.45, 0.05);
+      this.camera.fov = 56;
+      this.baseCamPos.set(0, 6.5, 9.2);
+      this.baseLookAt.set(0, 0.42, 0.1);
     } else if (aspect < 1.15) {
       this.camera.fov = 50;
-      this.baseCamPos.set(0, 5.1, 7.45);
-      this.baseLookAt.set(0, 0.55, 0.0);
+      this.baseCamPos.set(0, 5.2, 7.6);
+      this.baseLookAt.set(0, 0.55, 0.05);
     } else {
       this.camera.fov = 44;
-      this.baseCamPos.set(0, 4.15, 6.05);
-      this.baseLookAt.set(0, 0.65, -0.1);
+      this.baseCamPos.set(0, 4.2, 6.2);
+      this.baseLookAt.set(0, 0.62, -0.05);
     }
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
@@ -335,8 +386,8 @@ export class DeskScene3D {
 
   _buildMug() {
     const mugGroup = new THREE.Group();
-    mugGroup.position.set(1.12, 0, 0.88);
-    mugGroup.rotation.y = -0.55;
+    mugGroup.position.set(1.52, 0, 0.84);
+    mugGroup.rotation.y = -0.58;
 
     const points = [
       new THREE.Vector2(0.0, 0.0),
@@ -349,11 +400,7 @@ export class DeskScene3D {
       new THREE.Vector2(0.0, 0.05)
     ];
 
-    const ceramicMat = new THREE.MeshStandardMaterial({
-      color: 0xd9d0be,
-      roughness: 0.36,
-      metalness: 0.06
-    });
+    const ceramicMat = new THREE.MeshStandardMaterial({ color: 0xd9d0be, roughness: 0.36, metalness: 0.06 });
     const body = new THREE.Mesh(new THREE.LatheGeometry(points, 28), ceramicMat);
     body.castShadow = true;
     body.receiveShadow = true;
@@ -366,10 +413,7 @@ export class DeskScene3D {
     stripe.position.y = 0.27;
     mugGroup.add(stripe);
 
-    const handle = new THREE.Mesh(
-      new THREE.TorusGeometry(0.11, 0.025, 12, 22, Math.PI * 1.15),
-      ceramicMat
-    );
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.025, 12, 22, Math.PI * 1.15), ceramicMat);
     handle.position.set(0.21, 0.21, 0);
     handle.rotation.z = -Math.PI / 2 - 0.12;
     handle.castShadow = true;
@@ -391,12 +435,7 @@ export class DeskScene3D {
     saucer.receiveShadow = true;
     mugGroup.add(saucer);
 
-    const steamMat = new THREE.MeshBasicMaterial({
-      color: 0xeae2d2,
-      transparent: true,
-      opacity: 0.16,
-      depthWrite: false
-    });
+    const steamMat = new THREE.MeshBasicMaterial({ color: 0xeae2d2, transparent: true, opacity: 0.16, depthWrite: false });
     for (let i = 0; i < 6; i++) {
       const puff = new THREE.Mesh(new THREE.SphereGeometry(0.055 + i * 0.008, 8, 8), steamMat.clone());
       puff.position.set((Math.random() - 0.5) * 0.08, 0.38 + i * 0.12, (Math.random() - 0.5) * 0.08);
@@ -409,15 +448,15 @@ export class DeskScene3D {
   }
 
   _buildCabinet() {
-    this.ambientLight = new THREE.AmbientLight(0xdcc9a8, 0.42);
+    this.ambientLight = new THREE.AmbientLight(0xdcc9a8, 0.44);
     this.scene.add(this.ambientLight);
 
     this.fillLight = new THREE.DirectionalLight(0x9cb4c9, 0.42);
     this.fillLight.position.set(3.5, 5.2, 4.0);
     this.scene.add(this.fillLight);
 
-    this.lampSpot = new THREE.SpotLight(0xffcf88, 42, 20, Math.PI / 2.7, 0.55, 1.25);
-    this.lampSpot.position.set(-2.95, 3.15, -0.55);
+    this.lampSpot = new THREE.SpotLight(0xffcf88, 44, 21, Math.PI / 2.6, 0.55, 1.25);
+    this.lampSpot.position.set(-3.15, 3.2, -0.55);
     this.lampSpot.target.position.set(0.15, 0, 0.45);
     this.lampSpot.castShadow = true;
     this.lampSpot.shadow.mapSize.set(1024, 1024);
@@ -426,23 +465,23 @@ export class DeskScene3D {
     this.scene.add(this.lampSpot.target);
 
     this.screenGlow = new THREE.PointLight(0x3dff72, 3.2, 5.4, 1.7);
-    this.screenGlow.position.set(-1.15, 1.35, -0.05);
+    this.screenGlow.position.set(-1.35, 1.35, -0.05);
     this.scene.add(this.screenGlow);
 
     this.reactorGlow = new THREE.PointLight(0x4eff86, 1.6, 3.6, 1.8);
-    this.reactorGlow.position.set(0.95, 0.9, -0.55);
+    this.reactorGlow.position.set(0.85, 0.9, -0.55);
     this.scene.add(this.reactorGlow);
 
     this.radioGlow = new THREE.PointLight(0x4eff86, 1.5, 4.0, 1.8);
-    this.radioGlow.position.set(2.65, 0.9, 0.15);
+    this.radioGlow.position.set(2.85, 0.9, 0.15);
     this.scene.add(this.radioGlow);
 
+    this.alarmLight = new THREE.PointLight(0xff2a1a, 0, 16, 1.5);
+    this.alarmLight.position.set(0, 3.8, 0.8);
+    this.scene.add(this.alarmLight);
+
     const wallTexLoader = new THREE.TextureLoader();
-    const bgPlaneMat = new THREE.MeshStandardMaterial({
-      color: 0x26211c,
-      roughness: 0.92,
-      metalness: 0.1
-    });
+    const bgPlaneMat = new THREE.MeshStandardMaterial({ color: 0x26211c, roughness: 0.92, metalness: 0.1 });
     wallTexLoader.load("assets/bg-entry.jpg", (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       bgPlaneMat.map = tex;
@@ -450,25 +489,21 @@ export class DeskScene3D {
       bgPlaneMat.needsUpdate = true;
     });
 
-    const backWall = new THREE.Mesh(new THREE.PlaneGeometry(19, 10), bgPlaneMat);
+    const backWall = new THREE.Mesh(new THREE.PlaneGeometry(19.5, 10.2), bgPlaneMat);
     backWall.position.set(0, 2.8, -4.4);
     this.scene.add(backWall);
 
-    const woodMat = new THREE.MeshStandardMaterial({
-      map: makeWoodTexture(),
-      roughness: 0.7,
-      metalness: 0.08
-    });
-    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.34, 5.2), woodMat);
-    deskTop.position.set(0, -0.17, 0.2);
+    const woodMat = new THREE.MeshStandardMaterial({ map: makeWoodTexture(), roughness: 0.7, metalness: 0.08 });
+    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(10.0, 0.34, 5.4), woodMat);
+    deskTop.position.set(0, -0.17, 0.25);
     deskTop.receiveShadow = true;
     this.scene.add(deskTop);
 
     const blotter = new THREE.Mesh(
-      new THREE.BoxGeometry(5.8, 0.028, 2.8),
+      new THREE.BoxGeometry(6.2, 0.028, 2.85),
       new THREE.MeshStandardMaterial({ color: 0x1c2b20, roughness: 0.9 })
     );
-    blotter.position.set(0.0, 0.014, 0.85);
+    blotter.position.set(0.0, 0.014, 0.88);
     blotter.receiveShadow = true;
     this.scene.add(blotter);
 
@@ -476,38 +511,56 @@ export class DeskScene3D {
     const darkMetal = new THREE.MeshStandardMaterial({ color: 0x181a16, roughness: 0.55, metalness: 0.55 });
     const brassMat = new THREE.MeshStandardMaterial({ color: 0xa88844, metalness: 0.78, roughness: 0.28 });
 
-    const termGroup = new THREE.Group();
-    termGroup.position.set(-1.15, 0, -0.92);
-    termGroup.rotation.y = 0.1;
+    const plateGroup = new THREE.Group();
+    plateGroup.position.set(0.85, 0.14, 0.02);
+    plateGroup.rotation.y = -0.05;
+    const plateBase = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.26, 0.22), darkMetal);
+    plateBase.rotation.x = -0.35;
+    plateBase.castShadow = true;
+    plateGroup.add(plateBase);
+    this.nameplateMat = new THREE.MeshStandardMaterial({
+      map: makeNameplateTexture(false),
+      roughness: 0.35,
+      metalness: 0.45
+    });
+    const plateFace = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.22), this.nameplateMat);
+    plateFace.position.set(0, 0.01, 0.115);
+    plateFace.rotation.x = -0.35;
+    plateGroup.add(plateFace);
+    this.scene.add(plateGroup);
 
-    const crtBase = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.22, 1.78), caseMat);
+    const termGroup = new THREE.Group();
+    termGroup.position.set(-1.35, 0, -0.95);
+    termGroup.rotation.y = 0.12;
+
+    const crtBase = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.22, 1.76), caseMat);
     crtBase.position.set(0, 0.11, 0.06);
     crtBase.castShadow = true;
     crtBase.receiveShadow = true;
     termGroup.add(crtBase);
 
-    const crtBody = new THREE.Mesh(new THREE.BoxGeometry(2.18, 1.58, 1.48), caseMat);
-    crtBody.position.set(0, 1.02, -0.05);
+    const crtBody = new THREE.Mesh(new THREE.BoxGeometry(2.16, 1.56, 1.46), caseMat);
+    crtBody.position.set(0, 1.01, -0.05);
     crtBody.castShadow = true;
     crtBody.receiveShadow = true;
     termGroup.add(crtBody);
 
-    const crtHood = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.1, 0.28), darkMetal);
-    crtHood.position.set(0, 1.78, 0.76);
+    const crtHood = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 0.28), darkMetal);
+    crtHood.position.set(0, 1.76, 0.74);
     termGroup.add(crtHood);
 
-    const crtBack = new THREE.Mesh(new THREE.BoxGeometry(1.48, 1.1, 0.68), darkMetal);
-    crtBack.position.set(0, 0.98, -0.95);
+    const crtBack = new THREE.Mesh(new THREE.BoxGeometry(1.46, 1.08, 0.66), darkMetal);
+    crtBack.position.set(0, 0.97, -0.93);
     crtBack.castShadow = true;
     termGroup.add(crtBack);
 
-    const bezel = new THREE.Mesh(new THREE.BoxGeometry(1.94, 1.32, 0.12), darkMetal);
-    bezel.position.set(0, 1.08, 0.68);
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(1.92, 1.3, 0.12), darkMetal);
+    bezel.position.set(0, 1.07, 0.67);
     termGroup.add(bezel);
 
     const screenTex = makeTerminalScreenTexture();
     const screenPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.74, 1.14),
+      new THREE.PlaneGeometry(1.72, 1.12),
       new THREE.MeshStandardMaterial({
         map: screenTex,
         emissive: 0x1d7536,
@@ -516,24 +569,17 @@ export class DeskScene3D {
         roughness: 0.2
       })
     );
-    screenPlane.position.set(0, 1.08, 0.75);
+    screenPlane.position.set(0, 1.07, 0.74);
     termGroup.add(screenPlane);
 
     for (let s = 0; s < 5; s++) {
       const vent = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.85), darkMetal);
-      vent.position.set(1.09, 0.78 + s * 0.13, -0.05);
+      vent.position.set(1.08, 0.76 + s * 0.13, -0.05);
       termGroup.add(vent);
     }
 
-    const termLed = new THREE.Mesh(
-      new THREE.SphereGeometry(0.036, 10, 10),
-      new THREE.MeshBasicMaterial({ color: 0x3dff72 })
-    );
-    termLed.position.set(0.84, 0.34, 0.72);
-    termGroup.add(termLed);
-
-    const kbBase = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.11, 0.66), caseMat);
-    kbBase.position.set(0, 0.08, 1.1);
+    const kbBase = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.11, 0.66), caseMat);
+    kbBase.position.set(0, 0.08, 1.08);
     kbBase.rotation.x = 0.12;
     kbBase.castShadow = true;
     termGroup.add(kbBase);
@@ -542,7 +588,7 @@ export class DeskScene3D {
     for (let r = 0; r < 4; r++) {
       for (let k = 0; k < 11; k++) {
         const key = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.045, 0.1), keyMat);
-        key.position.set(-0.82 + k * 0.164, 0.155 - r * 0.015, 0.9 + r * 0.135);
+        key.position.set(-0.82 + k * 0.164, 0.155 - r * 0.015, 0.88 + r * 0.135);
         key.rotation.x = 0.12;
         termGroup.add(key);
       }
@@ -552,14 +598,14 @@ export class DeskScene3D {
     this._registerInteractive(
       termGroup,
       "terminal",
-      "[ЛКМ] ТЕРМИНАЛ ЛРВ-57 — АРХИВ, ФРАКЦИИ, 3D-КАРТА 6 ЯРУСОВ, ОМЕГА",
-      new THREE.Vector3(-1.0, 1.48, 1.9),
-      new THREE.Vector3(-1.15, 1.05, -0.85)
+      "[ЛКМ] ТЕРМИНАЛ ЛРВ-57 — АРХИВ, ФРАКЦИИ, 3D-БУНКЕР С ИНТЕРЬЕРАМИ",
+      new THREE.Vector3(-1.15, 1.48, 1.9),
+      new THREE.Vector3(-1.35, 1.05, -0.85)
     );
 
     const reactorGroup = new THREE.Group();
-    reactorGroup.position.set(0.95, 0, -1.05);
-    reactorGroup.rotation.y = -0.14;
+    reactorGroup.position.set(0.85, 0, -1.02);
+    reactorGroup.rotation.y = -0.1;
 
     const rBox = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.66, 1.14), caseMat);
     rBox.position.set(0, 0.33, 0);
@@ -601,24 +647,24 @@ export class DeskScene3D {
     this._registerInteractive(
       reactorGroup,
       "reactor",
-      "[ЛКМ] ЩИТ РЕАКТОРА — МИНИ-ИГРА «РАСПРЕДЕЛЕНИЕ ЭНЕРГИИ»",
-      new THREE.Vector3(0.85, 1.85, 1.5),
-      new THREE.Vector3(0.95, 0.55, -1.0)
+      "[ЛКМ] ЩИТ РЕАКТОРА — РАСПРЕДЕЛЕНИЕ ЭНЕРГИИ И ПЕРЕГРУЗ ЯДРА",
+      new THREE.Vector3(0.8, 1.85, 1.5),
+      new THREE.Vector3(0.85, 0.55, -1.0)
     );
 
     const radioGroup = new THREE.Group();
-    radioGroup.position.set(2.72, 0, -0.62);
+    radioGroup.position.set(2.85, 0, -0.68);
     radioGroup.rotation.y = -0.38;
     const radioCaseMat = new THREE.MeshStandardMaterial({ color: 0x30372b, roughness: 0.55, metalness: 0.46 });
 
-    const rBody = new THREE.Mesh(new THREE.BoxGeometry(1.74, 1.06, 1.08), radioCaseMat);
-    rBody.position.set(0, 0.53, 0);
+    const rBody = new THREE.Mesh(new THREE.BoxGeometry(1.72, 1.04, 1.06), radioCaseMat);
+    rBody.position.set(0, 0.52, 0);
     rBody.castShadow = true;
     rBody.receiveShadow = true;
     radioGroup.add(rBody);
 
     const rHandle = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.032, 8, 20, Math.PI), darkMetal);
-    rHandle.position.set(0, 1.06, 0);
+    rHandle.position.set(0, 1.04, 0);
     radioGroup.add(rHandle);
 
     this.radioDialMat = new THREE.MeshStandardMaterial({
@@ -627,24 +673,24 @@ export class DeskScene3D {
       emissiveMap: makeRadioDialTexture(95.0),
       emissiveIntensity: 0.85
     });
-    const dialFace = new THREE.Mesh(new THREE.PlaneGeometry(1.08, 0.34), this.radioDialMat);
-    dialFace.position.set(0.2, 0.72, 0.55);
+    const dialFace = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.33), this.radioDialMat);
+    dialFace.position.set(0.2, 0.71, 0.54);
     radioGroup.add(dialFace);
 
     for (let g = 0; g < 6; g++) {
       const slat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.045, 0.05), darkMetal);
-      slat.position.set(-0.56, 0.25 + g * 0.12, 0.54);
+      slat.position.set(-0.55, 0.24 + g * 0.12, 0.53);
       radioGroup.add(slat);
     }
 
     for (let i = 0; i < 2; i++) {
       const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.12, 16), darkMetal);
       knob.rotation.x = Math.PI / 2;
-      knob.position.set(-0.02 + i * 0.46, 0.28, 0.58);
+      knob.position.set(-0.02 + i * 0.46, 0.28, 0.57);
       radioGroup.add(knob);
       const knobCap = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.03, 16), brassMat);
       knobCap.rotation.x = Math.PI / 2;
-      knobCap.position.set(-0.02 + i * 0.46, 0.28, 0.64);
+      knobCap.position.set(-0.02 + i * 0.46, 0.28, 0.63);
       radioGroup.add(knobCap);
     }
 
@@ -660,29 +706,67 @@ export class DeskScene3D {
     this._registerInteractive(
       radioGroup,
       "radio",
-      "[ЛКМ] РАДИОПОСТ «ВОЛНА-7» — ПЕРЕХВАТ СИГНАЛОВ С ПУСТОШИ",
-      new THREE.Vector3(1.85, 1.38, 1.78),
-      new THREE.Vector3(2.65, 0.58, -0.6)
+      "[ЛКМ] РАДИОПОСТ «ВОЛНА-7» — ПЕРЕХВАТ СИГНАЛОВ И СКРЫТЫЕ ВОЛНЫ",
+      new THREE.Vector3(1.95, 1.38, 1.78),
+      new THREE.Vector3(2.8, 0.58, -0.65)
+    );
+
+    const shelterGroup = new THREE.Group();
+    shelterGroup.position.set(-3.15, 0.02, 1.0);
+    shelterGroup.rotation.y = 0.34;
+
+    const padStand = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.26, 0.96), caseMat);
+    padStand.position.set(0, 0.13, 0);
+    padStand.rotation.x = 0.24;
+    padStand.castShadow = true;
+    padStand.receiveShadow = true;
+    shelterGroup.add(padStand);
+
+    const padBezel = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.06, 0.86), darkMetal);
+    padBezel.position.set(0, 0.26, 0.02);
+    padBezel.rotation.x = 0.24;
+    shelterGroup.add(padBezel);
+
+    const padTex = makeShelterPadTexture();
+    const padScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.12, 0.78),
+      new THREE.MeshStandardMaterial({
+        map: padTex,
+        emissive: 0x20853a,
+        emissiveMap: padTex,
+        emissiveIntensity: 0.95
+      })
+    );
+    padScreen.position.set(0, 0.295, 0.028);
+    padScreen.rotation.x = -Math.PI / 2 + 0.24;
+    shelterGroup.add(padScreen);
+
+    this.scene.add(shelterGroup);
+    this._registerInteractive(
+      shelterGroup,
+      "shelter",
+      "[ЛКМ] ПУЛЬТ УПРАВЛЕНИЯ ГРК-01 — СИМУЛЯТОР БУНКЕРА (FALLOUT SHELTER)",
+      new THREE.Vector3(-2.6, 2.05, 2.4),
+      new THREE.Vector3(-3.15, 0.22, 1.0)
     );
 
     const charterGroup = new THREE.Group();
-    charterGroup.position.set(-2.45, 0.04, 1.08);
-    charterGroup.rotation.y = 0.26;
+    charterGroup.position.set(-1.55, 0.04, 1.26);
+    charterGroup.rotation.y = 0.18;
 
     const folderMat = new THREE.MeshStandardMaterial({ map: makeFolderTexture(), roughness: 0.82 });
     const folderSide = new THREE.MeshStandardMaterial({ color: 0xa48958, roughness: 0.88 });
     const folderMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(1.42, 0.09, 1.8),
+      new THREE.BoxGeometry(1.36, 0.09, 1.72),
       [folderSide, folderSide, folderMat, folderSide, folderSide, folderSide]
     );
     folderMesh.castShadow = true;
     folderMesh.receiveShadow = true;
     charterGroup.add(folderMesh);
 
-    const subFolder = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.06, 1.8), folderSide);
-    subFolder.position.set(-0.08, -0.06, -0.05);
+    const subFolder = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.06, 1.72), folderSide);
+    subFolder.position.set(-0.07, -0.06, -0.04);
     subFolder.rotation.y = -0.09;
-    subFolder.castShadow = true;
     charterGroup.add(subFolder);
 
     this.scene.add(charterGroup);
@@ -690,34 +774,34 @@ export class DeskScene3D {
       charterGroup,
       "charter",
       "[ЛКМ] ПАПКА «ВРЕМЕННЫЙ УСТАВ ФУЛ» — 9 ГЛАВ, 27 СТАТЕЙ",
-      new THREE.Vector3(-2.15, 2.35, 2.3),
-      new THREE.Vector3(-2.45, 0.05, 1.08)
+      new THREE.Vector3(-1.35, 2.35, 2.45),
+      new THREE.Vector3(-1.55, 0.05, 1.26)
     );
 
     const dispatchGroup = new THREE.Group();
-    dispatchGroup.position.set(-0.42, 0.03, 1.28);
-    dispatchGroup.rotation.y = 0.04;
+    dispatchGroup.position.set(0.18, 0.03, 1.3);
+    dispatchGroup.rotation.y = -0.03;
 
     const trayMat = new THREE.MeshStandardMaterial({ color: 0x3b2c1d, roughness: 0.72, metalness: 0.15 });
-    const trayBottom = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.05, 1.28), trayMat);
+    const trayBottom = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.05, 1.22), trayMat);
     trayBottom.castShadow = true;
     trayBottom.receiveShadow = true;
     dispatchGroup.add(trayBottom);
 
-    const wallL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 1.28), trayMat);
-    wallL.position.set(-0.8, 0.08, 0);
+    const wallL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 1.22), trayMat);
+    wallL.position.set(-0.76, 0.08, 0);
     dispatchGroup.add(wallL);
     const wallR = wallL.clone();
-    wallR.position.set(0.8, 0.08, 0);
+    wallR.position.set(0.76, 0.08, 0);
     dispatchGroup.add(wallR);
-    const wallB = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.16, 0.06), trayMat);
-    wallB.position.set(0, 0.08, -0.61);
+    const wallB = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.16, 0.06), trayMat);
+    wallB.position.set(0, 0.08, -0.58);
     dispatchGroup.add(wallB);
 
     const paperMat = new THREE.MeshStandardMaterial({ map: makeDispatchPaperTexture(), roughness: 0.88 });
     const paperSide = new THREE.MeshStandardMaterial({ color: 0xd9cdb2, roughness: 0.9 });
     const dispatchStack = new THREE.Mesh(
-      new THREE.BoxGeometry(1.48, 0.07, 1.12),
+      new THREE.BoxGeometry(1.42, 0.07, 1.08),
       [paperSide, paperSide, paperMat, paperSide, paperSide, paperSide]
     );
     dispatchStack.position.set(0, 0.065, 0.02);
@@ -748,26 +832,26 @@ export class DeskScene3D {
       return st;
     };
 
-    dispatchGroup.add(makeMiniStamp(-0.56, 0.8, 0x1f6b35));
-    dispatchGroup.add(makeMiniStamp(-0.22, 0.8, 0x8e1e1e));
+    dispatchGroup.add(makeMiniStamp(-0.5, 0.78, 0x1f6b35));
+    dispatchGroup.add(makeMiniStamp(-0.16, 0.78, 0x8e1e1e));
 
     this.scene.add(dispatchGroup);
     this._registerInteractive(
       dispatchGroup,
       "dispatches",
-      "[ЛКМ] ЛОТОК ДОНЕСЕНИЙ — МИНИ-ИГРА «РАЗБОР СЛУЖЕБНЫХ ДОНЕСЕНИЙ»",
-      new THREE.Vector3(-0.35, 2.25, 2.45),
-      new THREE.Vector3(-0.42, 0.08, 1.25)
+      "[ЛКМ] ЛОТОК ДОНЕСЕНИЙ — ВИЗИРОВАНИЕ ЗАПРОСОВ ГОССОВЕТА",
+      new THREE.Vector3(0.2, 2.25, 2.55),
+      new THREE.Vector3(0.18, 0.08, 1.3)
     );
 
     const nbGroup = new THREE.Group();
-    nbGroup.position.set(2.38, 0.05, 1.16);
-    nbGroup.rotation.y = -0.26;
+    nbGroup.position.set(2.72, 0.05, 1.18);
+    nbGroup.rotation.y = -0.28;
 
     const nbTopMat = new THREE.MeshStandardMaterial({ map: makeNotebookTexture(), roughness: 0.82 });
     const nbSideMat = new THREE.MeshStandardMaterial({ color: 0xd9cbb0, roughness: 0.9 });
     const nbCover = new THREE.Mesh(
-      new THREE.BoxGeometry(1.16, 0.1, 1.54),
+      new THREE.BoxGeometry(1.14, 0.1, 1.52),
       [nbSideMat, darkMetal, nbTopMat, darkMetal, nbSideMat, nbSideMat]
     );
     nbCover.castShadow = true;
@@ -775,7 +859,7 @@ export class DeskScene3D {
     nbGroup.add(nbCover);
 
     const pen = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.024, 0.024, 1.15, 10),
+      new THREE.CylinderGeometry(0.024, 0.024, 1.12, 10),
       new THREE.MeshStandardMaterial({ color: 0x202736, metalness: 0.45, roughness: 0.32 })
     );
     pen.rotation.z = Math.PI / 2;
@@ -794,15 +878,15 @@ export class DeskScene3D {
       nbGroup,
       "notebook",
       "[ЛКМ] СЛУЖЕБНЫЙ БЛОКНОТ — ЗАМЕТКИ АРХИВАРИУСА И ЛИЧНЫЕ ЗАПИСИ",
-      new THREE.Vector3(2.05, 2.25, 2.4),
-      new THREE.Vector3(2.38, 0.05, 1.16)
+      new THREE.Vector3(2.35, 2.25, 2.45),
+      new THREE.Vector3(2.72, 0.05, 1.18)
     );
 
     this._buildMug();
 
     const lampGroup = new THREE.Group();
-    lampGroup.position.set(-3.15, 0, -0.95);
-    lampGroup.rotation.y = 0.52;
+    lampGroup.position.set(-3.45, 0, -0.95);
+    lampGroup.rotation.y = 0.56;
     const shadeMat = new THREE.MeshStandardMaterial({
       color: 0x16592d,
       roughness: 0.32,
@@ -836,11 +920,7 @@ export class DeskScene3D {
     lampShade.castShadow = true;
     lampGroup.add(lampShade);
 
-    this.lampBulbMat = new THREE.MeshStandardMaterial({
-      color: 0xfff0cc,
-      emissive: 0xffc66e,
-      emissiveIntensity: 2.3
-    });
+    this.lampBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff0cc, emissive: 0xffc66e, emissiveIntensity: 2.3 });
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 14), this.lampBulbMat);
     bulb.position.set(0.54, 1.78, 0.24);
     lampGroup.add(bulb);
@@ -867,9 +947,9 @@ export class DeskScene3D {
     const dustCount = 80;
     const dustPos = new Float32Array(dustCount * 3);
     for (let i = 0; i < dustCount; i++) {
-      dustPos[i * 3] = (Math.random() - 0.5) * 8.5;
+      dustPos[i * 3] = (Math.random() - 0.5) * 9.0;
       dustPos[i * 3 + 1] = Math.random() * 3.8 + 0.2;
-      dustPos[i * 3 + 2] = (Math.random() - 0.5) * 5.0;
+      dustPos[i * 3 + 2] = (Math.random() - 0.5) * 5.2;
     }
     const dustGeo = new THREE.BufferGeometry();
     dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
@@ -906,7 +986,7 @@ export class DeskScene3D {
       } else if (this.hoveredAction) {
         this.hoveredAction = null;
         dom.style.cursor = "default";
-        this.callbacks.onHover("НАВЕДИТЕ НА ПРЕДМЕТ НА СТОЛЕ И НАЖМИТЕ ДЛЯ ВЗАИМОДЕЙСТВИЯ", false);
+        this.callbacks.onHover("НАЖМИТЕ НА ПРЕДМЕТ НА СТОЛЕ ИЛИ ВЫБЕРИТЕ РАЗДЕЛ ВНИЗУ", false);
       }
     });
 
@@ -919,7 +999,6 @@ export class DeskScene3D {
       const moved = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
       this.pointerDownPos = null;
       if (moved > 14) return;
-
       const hit = this._pickActionAt(e.clientX, e.clientY);
       if (!hit) return;
       const action = hit.userData.action;
@@ -959,11 +1038,27 @@ export class DeskScene3D {
 
   setLamp(isOn) {
     this.lampOn = isOn;
-    this.lampSpot.intensity = isOn ? 42 : 0;
-    this.ambientLight.intensity = isOn ? 0.42 : 0.1;
+    this.lampSpot.intensity = isOn ? 44 : 0;
+    this.ambientLight.intensity = isOn ? 0.44 : 0.1;
     this.fillLight.intensity = isOn ? 0.42 : 0.12;
     this.lampBulbMat.emissiveIntensity = isOn ? 2.3 : 0.0;
     this.dustPoints.material.opacity = isOn ? 0.34 : 0.08;
+  }
+
+  setValentineMode(flag) {
+    this.valentineMode = Boolean(flag);
+    if (this.nameplateMat) {
+      const nextTex = makeNameplateTexture(this.valentineMode);
+      if (this.nameplateMat.map) this.nameplateMat.map.dispose();
+      this.nameplateMat.map = nextTex;
+      this.nameplateMat.needsUpdate = true;
+    }
+    this.lampSpot.color.setHex(this.valentineMode ? 0xffd89e : 0xffcf88);
+  }
+
+  setEmergencyMode(active) {
+    this.emergencyMode = Boolean(active);
+    if (!this.emergencyMode && this.alarmLight) this.alarmLight.intensity = 0;
   }
 
   setRadioDial(freq) {
@@ -998,8 +1093,8 @@ export class DeskScene3D {
       if (!this.running) return;
       const desiredPos = this.targetCamPos.clone();
       if (!this.isTouchDevice && this.targetCamPos.distanceTo(this.baseCamPos) < 0.05) {
-        desiredPos.x += this.mouseNdc.x * 0.38;
-        desiredPos.y += this.mouseNdc.y * 0.2;
+        desiredPos.x += this.mouseNdc.x * 0.36;
+        desiredPos.y += this.mouseNdc.y * 0.18;
       }
       this.camera.position.lerp(desiredPos, 0.085);
       this.currentLookAt.lerp(this.targetLookAt, 0.095);
@@ -1007,8 +1102,9 @@ export class DeskScene3D {
 
       this.screenGlow.intensity = 3.0 + Math.sin(t * 0.008) * 0.22;
       this.dustPoints.rotation.y = t * 0.00008;
-      if (this.lampChain) {
-        this.lampChain.rotation.z = Math.sin(t * 0.0018) * 0.035;
+      if (this.lampChain) this.lampChain.rotation.z = Math.sin(t * 0.0018) * 0.035;
+      if (this.emergencyMode) {
+        this.alarmLight.intensity = 10 + Math.sin(t * 0.015) * 10;
       }
 
       this.steamParticles.forEach((p) => {
@@ -1034,6 +1130,428 @@ export class DeskScene3D {
   }
 }
 
+/* ==================== ИНТЕРЬЕРЫ И 3D-КАРТА ГРК-01 ==================== */
+
+const SHARED_GEO = {
+  head: new THREE.SphereGeometry(0.068, 10, 10),
+  torso: new THREE.BoxGeometry(0.15, 0.21, 0.09),
+  leg: new THREE.BoxGeometry(0.052, 0.2, 0.058),
+  arm: new THREE.BoxGeometry(0.045, 0.18, 0.048)
+};
+
+function createPerson(uniformColor, role = "walk", x = 0, z = 0, phase = 0, rotY = 0) {
+  const g = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xdfb995, roughness: 0.7 });
+  const suitMat = new THREE.MeshStandardMaterial({ color: uniformColor, roughness: 0.65 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x262a2e, roughness: 0.75 });
+
+  const leftLeg = new THREE.Mesh(SHARED_GEO.leg, pantsMat);
+  leftLeg.position.set(-0.04, 0.1, 0);
+  const rightLeg = new THREE.Mesh(SHARED_GEO.leg, pantsMat);
+  rightLeg.position.set(0.04, 0.1, 0);
+
+  const torso = new THREE.Mesh(SHARED_GEO.torso, suitMat);
+  torso.position.y = 0.3;
+
+  const head = new THREE.Mesh(SHARED_GEO.head, skinMat);
+  head.position.y = 0.48;
+
+  const leftArm = new THREE.Mesh(SHARED_GEO.arm, suitMat);
+  leftArm.position.set(-0.1, 0.3, 0);
+  const rightArm = new THREE.Mesh(SHARED_GEO.arm, suitMat);
+  rightArm.position.set(0.1, 0.3, 0);
+
+  if (role === "sit") {
+    leftLeg.rotation.x = -1.2;
+    rightLeg.rotation.x = -1.2;
+    leftLeg.position.set(-0.04, 0.12, 0.06);
+    rightLeg.position.set(0.04, 0.12, 0.06);
+    torso.position.y = 0.25;
+    head.position.y = 0.42;
+    leftArm.position.set(-0.1, 0.25, 0.05);
+    rightArm.position.set(0.1, 0.25, 0.05);
+    leftArm.rotation.x = -0.6;
+    rightArm.rotation.x = -0.6;
+  }
+
+  g.add(leftLeg, rightLeg, torso, head, leftArm, rightArm);
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  g.userData = {
+    role,
+    originX: x,
+    originZ: z,
+    baseRotY: rotY,
+    phase,
+    leftLeg,
+    rightLeg,
+    leftArm,
+    rightArm,
+    head
+  };
+  return g;
+}
+
+function createProtectron(x, z, rotY = 0) {
+  const g = new THREE.Group();
+  const metal = new THREE.MeshStandardMaterial({ color: 0x627368, metalness: 0.65, roughness: 0.4 });
+  const dome = new THREE.MeshStandardMaterial({ color: 0x9cf0b6, emissive: 0x267540, roughness: 0.2, transparent: true, opacity: 0.8 });
+  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.22, 10), metal);
+  legs.position.y = 0.11;
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.26, 12), metal);
+  body.position.y = 0.34;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), dome);
+  head.position.y = 0.51;
+  g.add(legs, body, head);
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  return g;
+}
+
+function createMrHandy(x, z) {
+  const g = new THREE.Group();
+  const chrome = new THREE.MeshStandardMaterial({ color: 0x96a3a6, metalness: 0.8, roughness: 0.28 });
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 14), chrome);
+  orb.position.y = 0.34;
+  const thrust = new THREE.Mesh(
+    new THREE.ConeGeometry(0.05, 0.14, 10),
+    new THREE.MeshBasicMaterial({ color: 0xffb62e })
+  );
+  thrust.rotation.x = Math.PI;
+  thrust.position.y = 0.16;
+  g.add(orb, thrust);
+  g.position.set(x, 0, z);
+  g.userData = { isFloat: true, baseY: 0 };
+  return g;
+}
+
+function buildUniqueShellGeometry(room) {
+  const [w, h, d] = room.size;
+  if (room.id === "airlock_main") {
+    return new THREE.CylinderGeometry(w * 0.52, w * 0.55, h * 1.15, 8);
+  }
+  if (room.id === "reactor_core" || room.id === "deep_well") {
+    return new THREE.CylinderGeometry(w * 0.48, w * 0.48, h * 1.2, 16);
+  }
+  if (room.id === "council_hall") {
+    return new THREE.CylinderGeometry(w * 0.52, w * 0.52, h * 1.08, 6);
+  }
+  if (room.id === "radar_shaft") {
+    return new THREE.CylinderGeometry(w * 0.36, w * 0.48, h * 1.45, 8);
+  }
+  if (room.id === "escape_tunnel") {
+    return new THREE.BoxGeometry(w * 1.28, h * 0.85, d * 0.62);
+  }
+  return new THREE.BoxGeometry(w, h, d);
+}
+
+function buildRoomInterior(room, animList) {
+  const group = new THREE.Group();
+  const [w, h, d] = room.size;
+  const floorY = -h * 0.48;
+  group.position.y = floorY;
+
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x1b211d, roughness: 0.86, metalness: 0.15 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x2a312c, roughness: 0.8, metalness: 0.2 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b472b, roughness: 0.72 });
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0x525b55, metalness: 0.55, roughness: 0.45 });
+  const screenMat = new THREE.MeshStandardMaterial({ color: 0x3dff72, emissive: 0x1e8f40, emissiveIntensity: 1.1 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: 0xb58d46, metalness: 0.65, roughness: 0.35 });
+  const redMat = new THREE.MeshStandardMaterial({ color: 0x992a24, roughness: 0.75 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xd9e0dc, roughness: 0.65 });
+  const plantMat = new THREE.MeshStandardMaterial({ color: 0x2e8a41, roughness: 0.75 });
+
+  let floorMesh;
+  if (room.id === "airlock_main" || room.id === "council_hall" || room.id === "reactor_core" || room.id === "deep_well" || room.id === "radar_shaft") {
+    const segs = room.id === "council_hall" ? 6 : room.id === "airlock_main" || room.id === "radar_shaft" ? 8 : 16;
+    floorMesh = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.49, w * 0.49, 0.05, segs), floorMat);
+  } else if (room.id === "escape_tunnel") {
+    floorMesh = new THREE.Mesh(new THREE.BoxGeometry(w * 1.24, 0.05, d * 0.58), floorMat);
+  } else {
+    floorMesh = new THREE.Mesh(new THREE.BoxGeometry(w - 0.08, 0.05, d - 0.08), floorMat);
+  }
+  floorMesh.position.y = -0.025;
+  group.add(floorMesh);
+
+  if (room.id !== "airlock_main" && room.id !== "council_hall" && room.id !== "reactor_core" && room.id !== "deep_well" && room.id !== "radar_shaft" && room.id !== "escape_tunnel") {
+    const backW = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, h * 0.78, 0.06), wallMat);
+    backW.position.set(0, h * 0.39, -d * 0.46);
+    const leftW = new THREE.Mesh(new THREE.BoxGeometry(0.06, h * 0.78, d - 0.1), wallMat);
+    leftW.position.set(-w * 0.46, h * 0.39, 0);
+    group.add(backW, leftW);
+  }
+
+  const addBox = (bw, bh, bd, x, y, z, mat) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat);
+    m.position.set(x, y, z);
+    group.add(m);
+    return m;
+  };
+
+  const addPerson = (col, role, x, z, phase, rotY = 0) => {
+    const p = createPerson(col, role, x, z, phase, rotY);
+    group.add(p);
+    animList.push(p);
+  };
+
+  switch (room.id) {
+    case "airlock_main": {
+      const vaultDoor = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 12), accentMat);
+      vaultDoor.rotation.x = Math.PI / 2;
+      vaultDoor.position.set(0, 0.44, -0.78);
+      group.add(vaultDoor);
+      addBox(0.55, 0.35, 0.32, -0.68, 0.18, 0.1, metalMat);
+      addBox(0.42, 0.18, 0.04, -0.68, 0.42, 0.1, screenMat);
+      group.add(createProtectron(-0.65, -0.52, 0.3));
+      group.add(createProtectron(0.65, -0.52, -0.3));
+      addPerson(0x3a4d38, "guard", 0.45, 0.35, 0.5, -0.6);
+      addPerson(0x3a4d38, "walk", -0.1, 0.25, 2.0, 0);
+      break;
+    }
+    case "decon_bay": {
+      for (let i = -1; i <= 1; i++) {
+        addBox(0.1, 0.58, 0.1, i * 0.55, 0.29, -0.35, metalMat);
+        addBox(0.1, 0.58, 0.1, i * 0.55, 0.29, 0.35, metalMat);
+        addBox(0.1, 0.08, 0.78, i * 0.55, 0.58, 0, screenMat);
+      }
+      addBox(0.32, 0.55, 0.25, -0.9, 0.28, -0.68, whiteMat);
+      addPerson(0xcfd9d3, "walk", 0.1, 0.05, 1.2, 1.5);
+      addPerson(0x3a4d38, "guard", 0.8, 0.45, 0.1, -1.2);
+      break;
+    }
+    case "radar_shaft": {
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.12, 1.15, 10), metalMat);
+      mast.position.set(0, 0.58, 0);
+      group.add(mast);
+      const dish = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.18, 12, 1, true), accentMat);
+      dish.position.set(0, 0.96, 0);
+      dish.rotation.x = 0.5;
+      group.add(dish);
+      addBox(0.65, 0.32, 0.32, -0.52, 0.16, 0.42, metalMat);
+      addBox(0.55, 0.16, 0.04, -0.52, 0.36, 0.38, screenMat);
+      addPerson(0x3b6e78, "sit", -0.52, 0.66, 0.4, Math.PI);
+      break;
+    }
+    case "garrison_post":
+    case "armory_main": {
+      for (let i = 0; i < 4; i++) {
+        addBox(0.45, 0.58, 0.26, -0.9 + i * 0.58, 0.29, -0.78, metalMat);
+      }
+      addBox(0.9, 0.28, 0.42, 0.15, 0.14, 0.25, woodMat);
+      addBox(0.55, 0.18, 0.22, -0.82, 0.09, 0.45, redMat);
+      addPerson(0x3a4d38, "guard", -0.5, 0.25, 0.3, 0.4);
+      addPerson(0x3a4d38, "walk", 0.55, 0.42, 1.8, -0.8);
+      addPerson(0x3a4d38, "sit", 0.15, 0.55, 0.9, Math.PI);
+      break;
+    }
+    case "council_hall": {
+      const rug = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.015, 18), redMat);
+      rug.position.y = 0.01;
+      group.add(rug);
+      const table = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.72, 0.24, 18), woodMat);
+      table.position.y = 0.12;
+      group.add(table);
+      const center = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.27, 12), accentMat);
+      center.position.y = 0.135;
+      group.add(center);
+      const colors = [0x4c566a, 0x3a4d38, 0x3b6e78, 0x806544, 0x6b3a4a];
+      for (let i = 0; i < 5; i++) {
+        const ang = (i / 5) * Math.PI * 2;
+        addPerson(colors[i], "sit", Math.cos(ang) * 0.98, Math.sin(ang) * 0.98, i, -ang - Math.PI / 2);
+      }
+      break;
+    }
+    case "pres_office": {
+      addBox(1.5, 0.015, 1.1, 0, 0.01, 0.05, redMat);
+      addBox(0.92, 0.28, 0.46, 0, 0.14, -0.25, woodMat);
+      addBox(0.28, 0.16, 0.05, 0.22, 0.34, -0.28, screenMat);
+      addBox(0.45, 0.62, 0.32, -0.95, 0.31, -0.68, metalMat);
+      addBox(0.75, 0.62, 0.24, 0.65, 0.31, -0.78, woodMat);
+      addPerson(0xc89a45, "sit", 0, -0.58, 0.2, 0);
+      addPerson(0x4c566a, "guard", 0.55, 0.42, 1.5, -2.5);
+      break;
+    }
+    case "comms_hub": {
+      for (let i = 0; i < 4; i++) {
+        addBox(0.42, 0.66, 0.32, -0.85 + i * 0.56, 0.33, -0.74, metalMat);
+        addBox(0.32, 0.16, 0.04, -0.85 + i * 0.56, 0.48, -0.56, screenMat);
+      }
+      addBox(1.1, 0.24, 0.38, 0, 0.12, 0.22, metalMat);
+      addPerson(0x3b6e78, "sit", -0.25, 0.46, 0.3, Math.PI);
+      addPerson(0x3b6e78, "walk", 0.58, 0.35, 2.2, -1.0);
+      break;
+    }
+    case "ministries_wing": {
+      for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < 2; c++) {
+          const dx = -0.65 + c * 1.25;
+          const dz = -0.42 + r * 0.9;
+          addBox(0.74, 0.24, 0.38, dx, 0.12, dz, woodMat);
+          addBox(0.24, 0.15, 0.05, dx, 0.3, dz - 0.05, screenMat);
+        }
+      }
+      addPerson(0x5b6472, "sit", -0.65, -0.15, 0.1, Math.PI);
+      addPerson(0x5b6472, "sit", 0.6, 0.72, 1.2, Math.PI);
+      addPerson(0x806544, "walk", 0.0, 0.1, 2.4, 0);
+      break;
+    }
+    case "national_archive":
+    case "cryo_server": {
+      const rackMat = room.id === "cryo_server" ? metalMat : woodMat;
+      for (let row = 0; row < 3; row++) {
+        addBox(1.85, 0.62, 0.24, -0.15, 0.31, -0.72 + row * 0.65, rackMat);
+        if (room.id === "cryo_server") {
+          addBox(1.6, 0.08, 0.04, -0.15, 0.45, -0.59 + row * 0.65, screenMat);
+        }
+      }
+      addPerson(0x6b604e, "walk", 0.95, 0.15, 0.8, 0);
+      addPerson(0x3b6e78, "walk", -0.95, 0.55, 2.5, 1.2);
+      break;
+    }
+    case "medbay": {
+      for (let i = 0; i < 3; i++) {
+        addBox(0.46, 0.2, 0.82, -0.82 + i * 0.82, 0.1, -0.42, whiteMat);
+        addBox(0.44, 0.06, 0.22, -0.82 + i * 0.82, 0.23, -0.72, redMat);
+      }
+      addBox(0.68, 0.45, 0.26, -0.88, 0.22, 0.65, whiteMat);
+      addPerson(0xe8eef0, "walk", -0.35, 0.35, 0.4, 0.6);
+      addPerson(0xe8eef0, "walk", 0.52, 0.4, 1.9, -0.7);
+      break;
+    }
+    case "central_depot":
+    case "reserve_vault": {
+      for (let i = 0; i < 6; i++) {
+        const cx = -0.88 + (i % 3) * 0.85;
+        const cz = i < 3 ? -0.55 : 0.35;
+        addBox(0.46, 0.36 + (i % 2) * 0.18, 0.42, cx, 0.18 + (i % 2) * 0.09, cz, i % 2 ? woodMat : metalMat);
+      }
+      addPerson(0x7c694b, "walk", 0.15, 0.0, 0.7, 0.9);
+      addPerson(0x3a4d38, "guard", 0.95, 0.62, 2.0, -1.8);
+      break;
+    }
+    case "quarters_north": {
+      for (let i = 0; i < 3; i++) {
+        const bx = -0.92 + i * 0.92;
+        addBox(0.54, 0.12, 0.82, bx, 0.14, -0.52, whiteMat);
+        addBox(0.54, 0.12, 0.82, bx, 0.44, -0.52, whiteMat);
+        addBox(0.05, 0.56, 0.05, bx - 0.24, 0.28, -0.88, metalMat);
+        addBox(0.05, 0.56, 0.05, bx + 0.24, 0.28, -0.16, metalMat);
+      }
+      addPerson(0x7b756a, "walk", -0.45, 0.42, 0.2, 0.5);
+      addPerson(0x8e6b58, "walk", 0.45, 0.5, 2.1, -1.0);
+      addPerson(0x556c80, "sit", 0.0, 0.68, 1.3, Math.PI);
+      break;
+    }
+    case "mess_hall": {
+      for (let i = 0; i < 2; i++) {
+        addBox(1.55, 0.22, 0.42, -0.25, 0.11, -0.42 + i * 0.85, woodMat);
+      }
+      addBox(0.42, 0.34, 1.45, 0.98, 0.17, 0, metalMat);
+      const mh = createMrHandy(0.62, 0.1);
+      group.add(mh);
+      animList.push(mh);
+      addPerson(0x7b756a, "sit", -0.65, -0.1, 0.3, Math.PI);
+      addPerson(0x8e6b58, "sit", 0.05, -0.74, 1.5, 0);
+      addPerson(0x4c566a, "sit", -0.35, 0.72, 2.4, Math.PI);
+      break;
+    }
+    case "science_labs": {
+      addBox(1.9, 0.26, 0.42, -0.15, 0.13, -0.62, whiteMat);
+      addBox(0.42, 0.18, 0.05, -0.55, 0.34, -0.66, screenMat);
+      addBox(0.42, 0.18, 0.05, 0.35, 0.34, -0.66, screenMat);
+      const vat = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.52, 12), screenMat);
+      vat.position.set(0.95, 0.26, 0.25);
+      group.add(vat);
+      addPerson(0xdce5e8, "sit", -0.55, -0.25, 0.6, Math.PI);
+      addPerson(0xdce5e8, "walk", 0.32, 0.42, 2.0, -0.6);
+      break;
+    }
+    case "hydroponics": {
+      for (let i = 0; i < 3; i++) {
+        const gz = -0.66 + i * 0.66;
+        addBox(2.1, 0.2, 0.36, 0, 0.1, gz, metalMat);
+        addBox(1.98, 0.12, 0.28, 0, 0.26, gz, plantMat);
+        addBox(2.0, 0.04, 0.08, 0, 0.62, gz, screenMat);
+      }
+      addPerson(0x4f7d52, "walk", -0.85, 0.3, 0.9, 1.4);
+      addPerson(0x4f7d52, "walk", 0.82, -0.35, 2.4, -1.5);
+      break;
+    }
+    case "reactor_core": {
+      const core = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.48, 0.88, 16),
+        new THREE.MeshStandardMaterial({ color: 0x3dff72, emissive: 0x29c956, emissiveIntensity: 1.4 })
+      );
+      core.position.y = 0.44;
+      core.userData.isReactorCore = true;
+      group.add(core);
+      animList.push(core);
+      for (let r = 0; r < 3; r++) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.05, 8, 20), accentMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 0.2 + r * 0.25;
+        group.add(ring);
+      }
+      addBox(0.65, 0.32, 0.28, 0, 0.16, 0.85, metalMat);
+      addPerson(0xc48b2d, "walk", -0.88, 0.35, 0.5, 0.7);
+      addPerson(0xc48b2d, "sit", 0, 1.08, 1.7, Math.PI);
+      break;
+    }
+    case "water_plant":
+    case "deep_well": {
+      for (let i = 0; i < 2; i++) {
+        const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.68, 14), metalMat);
+        tank.position.set(-0.55 + i * 1.1, 0.34, -0.32);
+        group.add(tank);
+      }
+      addBox(1.5, 0.08, 0.08, 0, 0.56, -0.32, accentMat);
+      addPerson(0x3b6e78, "walk", 0.15, 0.42, 1.1, 0.3);
+      break;
+    }
+    case "repair_shops": {
+      addBox(1.4, 0.28, 0.46, -0.52, 0.14, -0.62, metalMat);
+      addBox(0.95, 0.32, 0.44, 0.68, 0.16, -0.58, accentMat);
+      addBox(0.75, 0.22, 0.45, -0.35, 0.11, 0.42, woodMat);
+      addPerson(0x8c6334, "walk", -0.25, 0.05, 0.5, 0);
+      addPerson(0x8c6334, "walk", 0.65, 0.35, 2.2, -1.3);
+      break;
+    }
+    case "robot_bay": {
+      group.add(createProtectron(-0.78, -0.45, 0.2));
+      group.add(createProtectron(0.0, -0.45, 0));
+      const mh = createMrHandy(0.75, -0.38);
+      group.add(mh);
+      animList.push(mh);
+      addBox(0.55, 0.68, 0.34, -0.95, 0.34, 0.48, metalMat);
+      addBox(0.42, 0.22, 0.04, -0.95, 0.48, 0.66, screenMat);
+      addPerson(0x3b6e78, "walk", 0.25, 0.42, 1.4, -0.6);
+      break;
+    }
+    case "escape_tunnel": {
+      for (let i = -2; i <= 2; i++) {
+        const arch = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.045, 6, 12, Math.PI), metalMat);
+        arch.position.set(i * 0.78, 0.02, 0);
+        arch.rotation.y = Math.PI / 2;
+        group.add(arch);
+      }
+      for (let r = 0; r < 6; r++) {
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18 + (r % 3) * 0.06, 0), wallMat);
+        rock.position.set(1.45 + (r % 2) * 0.22, 0.14 + Math.floor(r / 3) * 0.18, (r % 3 - 1) * 0.24);
+        group.add(rock);
+      }
+      addPerson(0x3a4d38, "guard", -1.1, 0.05, 0.8, 1.5);
+      break;
+    }
+    default: {
+      addBox(0.8, 0.24, 0.4, 0, 0.12, -0.2, woodMat);
+      addPerson(0x5b6472, "walk", 0.2, 0.35, 0.5, 0);
+    }
+  }
+
+  group.visible = false;
+  return group;
+}
+
 export class BunkerMap3D {
   constructor(mount, floors, onSelectRoom) {
     this.mount = mount;
@@ -1042,6 +1560,8 @@ export class BunkerMap3D {
     this.running = false;
     this.autoRotate = true;
     this.labelsVisible = true;
+    this.inspectMode = false;
+    this.overloadAlert = false;
     this.selectedFloorId = "ALL";
     this.selectedRoomId = floors[1].rooms[0].id;
     this.themeHex = THEME_HEX.green;
@@ -1049,16 +1569,18 @@ export class BunkerMap3D {
     this.yaw = 0.62;
     this.pitch = 0.42;
     this.distance = 21.5;
-    this.targetY = 0;
-    this.currentY = 0;
+    this.targetCenter = new THREE.Vector3(0, 0, 0);
+    this.currentCenter = new THREE.Vector3(0, 0, 0);
 
     this.pointers = new Map();
     this.dragMoved = false;
     this.lastPinchDist = null;
+    this.lastClickTime = 0;
 
     this.roomEntries = [];
     this.floorGroups = new Map();
     this.ductMats = [];
+    this.animActors = [];
     this.raycaster = new THREE.Raycaster();
 
     this._init();
@@ -1076,6 +1598,14 @@ export class BunkerMap3D {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(w, h);
     this.mount.appendChild(this.renderer.domElement);
+
+    const amb = new THREE.AmbientLight(0xdff5e5, 0.72);
+    const dir = new THREE.DirectionalLight(0xffffff, 0.85);
+    dir.position.set(8, 14, 10);
+    this.scene.add(amb, dir);
+
+    this.interiorLight = new THREE.PointLight(0xffe2b0, 0, 8.5, 1.4);
+    this.scene.add(this.interiorLight);
 
     this.root = new THREE.Group();
     this.scene.add(this.root);
@@ -1096,23 +1626,11 @@ export class BunkerMap3D {
     );
     this.root.add(mainShaft);
 
-    const ductCoords = [
-      [-5.1, -3.1],
-      [5.1, -3.1],
-      [-5.1, 3.1],
-      [5.1, 3.1]
-    ];
+    const ductCoords = [[-5.1, -3.1], [5.1, -3.1], [-5.1, 3.1], [5.1, 3.1]];
     ductCoords.forEach(([x, z]) => {
-      const dMat = new THREE.LineBasicMaterial({
-        color: this.themeHex,
-        transparent: true,
-        opacity: 0.22
-      });
+      const dMat = new THREE.LineBasicMaterial({ color: this.themeHex, transparent: true, opacity: 0.22 });
       this.ductMats.push(dMat);
-      const col = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(0.32, totalHeight, 0.32)),
-        dMat
-      );
+      const col = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.32, totalHeight, 0.32)), dMat);
       col.position.set(x, 0, z);
       this.root.add(col);
     });
@@ -1121,15 +1639,8 @@ export class BunkerMap3D {
       const fGroup = new THREE.Group();
       fGroup.position.y = floor.yPos;
 
-      const plateMat = new THREE.LineBasicMaterial({
-        color: this.themeHex,
-        transparent: true,
-        opacity: 0.28
-      });
-      const plate = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(11.0, 0.08, 7.4)),
-        plateMat
-      );
+      const plateMat = new THREE.LineBasicMaterial({ color: this.themeHex, transparent: true, opacity: 0.28 });
+      const plate = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(11.0, 0.08, 7.4)), plateMat);
       plate.position.y = -0.5;
       fGroup.add(plate);
 
@@ -1139,33 +1650,30 @@ export class BunkerMap3D {
         new THREE.Vector3(0, -0.45, -2.9),
         new THREE.Vector3(0, -0.45, 2.9)
       ];
-      const corr = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(corrPts), plateMat);
-      fGroup.add(corr);
+      fGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(corrPts), plateMat));
 
       floor.rooms.forEach((room) => {
-        const geo = new THREE.BoxGeometry(room.size[0], room.size[1], room.size[2]);
-        const fillMat = new THREE.MeshBasicMaterial({
-          color: this.themeHex,
-          transparent: true,
-          opacity: 0.14
-        });
+        const geo = buildUniqueShellGeometry(room);
+        const fillMat = new THREE.MeshBasicMaterial({ color: this.themeHex, transparent: true, opacity: 0.14 });
         const mesh = new THREE.Mesh(geo, fillMat);
         mesh.position.set(room.pos[0], 0, room.pos[1]);
         mesh.userData = { roomId: room.id, floorId: floor.id };
 
-        const edgeMat = new THREE.LineBasicMaterial({
-          color: this.themeHex,
-          transparent: true,
-          opacity: 0.88
-        });
-        const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat);
-        mesh.add(edges);
+        const edgeMat = new THREE.LineBasicMaterial({ color: this.themeHex, transparent: true, opacity: 0.88 });
+        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat));
+
+        const roomActors = [];
+        const interior = buildRoomInterior(room, roomActors);
+        interior.position.x = room.pos[0];
+        interior.position.z = room.pos[1];
+        fGroup.add(interior);
+        roomActors.forEach((a) => this.animActors.push({ actor: a, roomId: room.id }));
 
         const { sprite, mat: labelMat } = makeRoomLabelSprite(room.code, room.short);
-        sprite.position.set(room.pos[0], room.size[1] * 0.5 + 0.42, room.pos[1]);
+        sprite.position.set(room.pos[0], room.size[1] * 0.5 + 0.52, room.pos[1]);
         fGroup.add(sprite);
-
         fGroup.add(mesh);
+
         this.roomEntries.push({
           room,
           floor,
@@ -1173,7 +1681,8 @@ export class BunkerMap3D {
           fillMat,
           edgeMat,
           sprite,
-          labelMat
+          labelMat,
+          interior
         });
       });
 
@@ -1207,8 +1716,8 @@ export class BunkerMap3D {
         const pts = Array.from(this.pointers.values());
         const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         if (this.lastPinchDist !== null) {
-          const delta = this.lastPinchDist - dist;
-          this.distance = Math.max(9.5, Math.min(30, this.distance + delta * 0.04));
+          const minD = this.inspectMode ? 3.2 : 9.0;
+          this.distance = Math.max(minD, Math.min(30, this.distance + (this.lastPinchDist - dist) * 0.04));
         }
         this.lastPinchDist = dist;
         this.dragMoved = true;
@@ -1219,14 +1728,13 @@ export class BunkerMap3D {
       const dy = curr.y - prev.y;
       if (Math.abs(dx) + Math.abs(dy) > 3) this.dragMoved = true;
       this.yaw -= dx * 0.008;
-      this.pitch = Math.max(-0.55, Math.min(1.18, this.pitch + dy * 0.007));
+      this.pitch = Math.max(-0.35, Math.min(1.22, this.pitch + dy * 0.007));
     });
 
     const handleUp = (e) => {
       const wasSingle = this.pointers.size === 1;
       this.pointers.delete(e.pointerId);
       if (this.pointers.size < 2) this.lastPinchDist = null;
-
       if (!wasSingle || this.dragMoved) return;
 
       const rect = dom.getBoundingClientRect();
@@ -1241,8 +1749,12 @@ export class BunkerMap3D {
       const hits = this.raycaster.intersectObjects(visibleMeshes, false);
       if (hits.length > 0) {
         const { roomId, floorId } = hits[0].object.userData;
+        const now = performance.now();
+        const isDouble = roomId === this.selectedRoomId && now - this.lastClickTime < 420;
+        this.lastClickTime = now;
         this.selectRoom(roomId, floorId);
-        this.onSelectRoom(roomId, floorId);
+        if (isDouble) this.setInspectMode(!this.inspectMode);
+        this.onSelectRoom(roomId, floorId, this.inspectMode);
       }
     };
 
@@ -1253,7 +1765,8 @@ export class BunkerMap3D {
       "wheel",
       (e) => {
         e.preventDefault();
-        this.distance = Math.max(9.5, Math.min(30, this.distance + e.deltaY * 0.012));
+        const minD = this.inspectMode ? 3.2 : 9.0;
+        this.distance = Math.max(minD, Math.min(30, this.distance + e.deltaY * 0.012));
       },
       { passive: false }
     );
@@ -1261,28 +1774,53 @@ export class BunkerMap3D {
     window.addEventListener("resize", () => this.resize());
   }
 
-  setFloorFilter(floorId) {
-    this.selectedFloorId = floorId;
-    if (floorId === "ALL") {
-      this.targetY = 0;
-      this.distance = 21.5;
-    } else {
-      const fl = this.floors.find((f) => f.id === floorId);
-      if (fl) {
-        this.targetY = fl.yPos;
-        this.distance = 13.0;
+  _updateFocusTarget() {
+    if (this.inspectMode) {
+      const entry = this.roomEntries.find((e) => e.room.id === this.selectedRoomId);
+      if (entry) {
+        this.targetCenter.set(entry.room.pos[0], entry.floor.yPos, entry.room.pos[1]);
+        this.distance = 4.6;
+        this.pitch = 0.56;
+        this.interiorLight.position.set(entry.room.pos[0], entry.floor.yPos + 1.35, entry.room.pos[1] + 0.6);
+        this.interiorLight.intensity = 6.5;
+        return;
       }
     }
+
+    this.interiorLight.intensity = 0;
+    if (this.selectedFloorId === "ALL") {
+      const entry = this.roomEntries.find((e) => e.room.id === this.selectedRoomId);
+      this.targetCenter.set(0, entry ? entry.floor.yPos * 0.45 : 0, 0);
+      this.distance = 21.5;
+    } else {
+      const fl = this.floors.find((f) => f.id === this.selectedFloorId);
+      this.targetCenter.set(0, fl ? fl.yPos : 0, 0);
+      this.distance = 13.0;
+    }
+  }
+
+  setFloorFilter(floorId) {
+    this.selectedFloorId = floorId;
+    this.inspectMode = false;
+    this._updateFocusTarget();
     this.refreshHighlights();
   }
 
   selectRoom(roomId, floorId) {
     this.selectedRoomId = roomId;
-    if (this.selectedFloorId === "ALL" && floorId) {
-      const fl = this.floors.find((f) => f.id === floorId);
-      if (fl) this.targetY = fl.yPos * 0.55;
-    }
+    if (floorId && this.selectedFloorId !== "ALL") this.selectedFloorId = floorId;
+    this._updateFocusTarget();
     this.refreshHighlights();
+  }
+
+  setInspectMode(flag) {
+    this.inspectMode = Boolean(flag);
+    this._updateFocusTarget();
+    this.refreshHighlights();
+  }
+
+  setOverloadAlert(flag) {
+    this.overloadAlert = Boolean(flag);
   }
 
   setAutoRotate(flag) {
@@ -1296,8 +1834,8 @@ export class BunkerMap3D {
 
   resetCamera() {
     this.yaw = 0.62;
-    this.pitch = 0.42;
-    this.distance = this.selectedFloorId === "ALL" ? 21.5 : 13.0;
+    this.pitch = this.inspectMode ? 0.56 : 0.42;
+    this._updateFocusTarget();
   }
 
   setTheme(themeId) {
@@ -1311,9 +1849,15 @@ export class BunkerMap3D {
   refreshHighlights() {
     const warnHex = 0xff7a33;
     this.floorGroups.forEach(({ plateMat }, flId) => {
-      const activeFloor = this.selectedFloorId === "ALL" || this.selectedFloorId === flId;
-      plateMat.opacity = activeFloor ? 0.34 : 0.06;
+      if (this.inspectMode) {
+        plateMat.opacity = 0.05;
+      } else {
+        const activeFloor = this.selectedFloorId === "ALL" || this.selectedFloorId === flId;
+        plateMat.opacity = activeFloor ? 0.34 : 0.06;
+      }
     });
+
+    this.shaftMat.opacity = this.inspectMode ? 0.08 : 0.36;
 
     this.roomEntries.forEach((entry) => {
       const inFocusFloor = this.selectedFloorId === "ALL" || this.selectedFloorId === entry.floor.id;
@@ -1324,21 +1868,26 @@ export class BunkerMap3D {
       entry.edgeMat.color.setHex(isSelected ? this.themeHex : baseColor);
       entry.labelMat.color.setHex(isSelected ? 0xffffff : baseColor);
 
-      if (isSelected) {
-        entry.fillMat.opacity = 0.54;
-        entry.edgeMat.opacity = 1.0;
-      } else if (inFocusFloor) {
-        entry.fillMat.opacity = 0.14;
-        entry.edgeMat.opacity = 0.78;
+      if (this.inspectMode) {
+        entry.interior.visible = isSelected;
+        entry.fillMat.opacity = isSelected ? 0.02 : 0.01;
+        entry.edgeMat.opacity = isSelected ? 0.52 : 0.07;
+        entry.sprite.visible = this.labelsVisible && isSelected;
       } else {
-        entry.fillMat.opacity = 0.02;
-        entry.edgeMat.opacity = 0.12;
+        entry.interior.visible = isSelected && this.selectedFloorId !== "ALL";
+        if (isSelected) {
+          entry.fillMat.opacity = this.selectedFloorId !== "ALL" ? 0.08 : 0.5;
+          entry.edgeMat.opacity = 1.0;
+        } else if (inFocusFloor) {
+          entry.fillMat.opacity = 0.14;
+          entry.edgeMat.opacity = 0.78;
+        } else {
+          entry.fillMat.opacity = 0.02;
+          entry.edgeMat.opacity = 0.12;
+        }
+        entry.sprite.visible =
+          this.labelsVisible && (isSelected || (this.selectedFloorId !== "ALL" && inFocusFloor));
       }
-
-      const showLabel =
-        this.labelsVisible &&
-        (isSelected || (this.selectedFloorId !== "ALL" && inFocusFloor));
-      entry.sprite.visible = showLabel;
       entry.labelMat.opacity = isSelected ? 1.0 : 0.78;
     });
   }
@@ -1357,18 +1906,50 @@ export class BunkerMap3D {
     if (this.running) return;
     this.running = true;
     this.resize();
-    const loop = () => {
+    const loop = (t) => {
       if (!this.running) return;
       if (this.autoRotate && this.pointers.size === 0) {
-        this.yaw += 0.0036;
+        this.yaw += this.inspectMode ? 0.0022 : 0.0036;
       }
-      this.currentY += (this.targetY - this.currentY) * 0.08;
-      const cx = Math.cos(this.pitch) * Math.sin(this.yaw) * this.distance;
-      const cy = Math.sin(this.pitch) * this.distance + this.currentY;
-      const cz = Math.cos(this.pitch) * Math.cos(this.yaw) * this.distance;
+      this.currentCenter.lerp(this.targetCenter, 0.09);
+
+      const cx = this.currentCenter.x + Math.cos(this.pitch) * Math.sin(this.yaw) * this.distance;
+      const cy = this.currentCenter.y + Math.sin(this.pitch) * this.distance;
+      const cz = this.currentCenter.z + Math.cos(this.pitch) * Math.cos(this.yaw) * this.distance;
 
       this.camera.position.set(cx, cy, cz);
-      this.camera.lookAt(0, this.currentY, 0);
+      this.camera.lookAt(this.currentCenter);
+
+      this.animActors.forEach(({ actor, roomId }) => {
+        if (roomId !== this.selectedRoomId) return;
+        const ud = actor.userData;
+        if (ud.isReactorCore) {
+          const pulse = 1.1 + Math.sin(t * (this.overloadAlert ? 0.02 : 0.005)) * 0.4;
+          actor.material.emissiveIntensity = pulse;
+          actor.material.color.setHex(this.overloadAlert ? 0xff3b28 : 0x3dff72);
+          actor.material.emissive.setHex(this.overloadAlert ? 0xff1e0e : 0x29c956);
+        } else if (ud.isFloat) {
+          actor.position.y = Math.sin(t * 0.004) * 0.05;
+          actor.rotation.y = t * 0.0012;
+        } else if (ud.role === "walk") {
+          const s = t * 0.0024 + ud.phase;
+          actor.position.x = ud.originX + Math.sin(s * 0.6) * 0.24;
+          actor.position.z = ud.originZ + Math.cos(s * 0.6) * 0.16;
+          actor.rotation.y = Math.atan2(Math.cos(s * 0.6) * 0.24, -Math.sin(s * 0.6) * 0.16);
+          ud.leftLeg.rotation.x = Math.sin(s * 3.2) * 0.45;
+          ud.rightLeg.rotation.x = -Math.sin(s * 3.2) * 0.45;
+          ud.leftArm.rotation.x = -Math.sin(s * 3.2) * 0.3;
+          ud.rightArm.rotation.x = Math.sin(s * 3.2) * 0.3;
+        } else if (ud.role === "sit") {
+          const s = t * 0.003 + ud.phase;
+          ud.head.rotation.y = Math.sin(s * 0.7) * 0.28;
+          ud.leftArm.rotation.x = -0.6 + Math.sin(s * 2.1) * 0.08;
+          ud.rightArm.rotation.x = -0.6 - Math.sin(s * 2.1) * 0.08;
+        } else if (ud.role === "guard") {
+          ud.head.rotation.y = Math.sin(t * 0.0016 + ud.phase) * 0.4;
+        }
+      });
+
       this.renderer.render(this.scene, this.camera);
       this.rafId = requestAnimationFrame(loop);
     };
