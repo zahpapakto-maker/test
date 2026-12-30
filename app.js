@@ -2,7 +2,6 @@ import {
   STATE_LORE,
   BUNKER_FLOORS,
   CHARTER_CHAPTERS,
-  REACTOR_CONFIG,
   DISPATCH_METRICS,
   DISPATCH_CASES,
   NOTEBOOK_ENTRIES,
@@ -24,6 +23,8 @@ import {
 import { CrtShaderOverlay } from "./shaders.js";
 import { DeskScene3D, BunkerMap3D } from "./scene3d.js";
 import { ShelterSimulator } from "./shelter.js";
+import { ReactorConsole, REALISTIC_SCENARIOS } from "./reactor.js";
+import { ResidentRoster, getResidentsByMapRoom, renderPortraitSVG } from "./residents.js";
 
 const ALL_RADIO_SIGNALS = [...RADIO_SIGNALS, SECRET_RADIO_SIGNAL];
 const HAZARD_CLASSES = Object.values(OVERLOAD_EFFECTS).map((e) => e.fxClass);
@@ -37,12 +38,13 @@ const VALENTINE_THEME = { id: "valentine", label: "ЛЮМИНОФОР: D4C" };
 
 const state = {
   agentName: "",
+  userRole: sessionStorage.getItem("ful_user_role") || "observer",
   isValentine: false,
   activeView: null,
   activeTab: "lore",
   activeFaction: 0,
   activeFloorFilter: "ALL",
-  activeRoomId: BUNKER_FLOORS[1].rooms[0].id,
+  activeRoomId: (BUNKER_FLOORS[1] || BUNKER_FLOORS[0]).rooms[0].id,
   activeCharterIndex: 0,
   activeNoteId: NOTEBOOK_ENTRIES[0].id,
   themeIndex: 0,
@@ -59,13 +61,7 @@ const state = {
   radioMod: 50,
   radioAnimId: null,
   radioPhase: 0,
-  reactorScenarioIdx: 0,
-  reactorValues: {},
-  reactorCompleted: new Set(JSON.parse(sessionStorage.getItem("ful_reactor_done") || "[]")),
-  reactorSavedProfiles: JSON.parse(sessionStorage.getItem("ful_reactor_profiles") || "{}"),
   activeHazardIds: [],
-  reactorScopeAnimId: null,
-  reactorScopePhase: 0,
   expeditionActive: false,
   dispatchIdx: 0,
   dispatchMetrics: {},
@@ -108,26 +104,7 @@ function resetDispatchState() {
   state.dispatchHistory = [];
 }
 
-function initReactorValues(scenarioIdx) {
-  const scen = REACTOR_CONFIG.scenarios[scenarioIdx];
-  state.reactorScenarioIdx = scenarioIdx;
-
-  const saved = state.reactorSavedProfiles[scen.id];
-  if (saved) {
-    state.reactorValues = { ...saved };
-    return;
-  }
-
-  state.reactorValues = {};
-  REACTOR_CONFIG.circuits.forEach((c) => { state.reactorValues[c.id] = c.initial; });
-  if (scen.maxPower < 100) {
-    state.reactorValues.quarters = Math.max(8, state.reactorValues.quarters - 4);
-    state.reactorValues.archive = Math.max(6, state.reactorValues.archive - 4);
-  }
-}
-
 resetDispatchState();
-initReactorValues(0);
 
 class BunkerAudio {
   constructor() {
@@ -425,11 +402,6 @@ class BunkerAudio {
     thud.stop(now + 0.024);
   }
 
-  playBlip(freq = 720, _dur = 0.028, vol = 0.05) {
-    const mapped = Math.max(900, Math.min(2800, freq * 2.2));
-    this.playRelay(mapped, Math.min(0.11, vol * 1.6));
-  }
-
   playSwitch() {
     this.playRelay(1500, 0.11);
     setTimeout(() => this.playRelay(2100, 0.07), 18);
@@ -682,6 +654,10 @@ const crtShader = new CrtShaderOverlay($("crt-glsl-canvas"));
 let deskScene = null;
 let bunkerMap3D = null;
 let shelterSim = null;
+let reactorConsole = null;
+let residentRoster = null;
+let shelterSlotsCache = [];
+let shelterSeasonCache = "normal";
 let deskToastTimer = null;
 
 function showDeskToast(text) {
@@ -698,20 +674,113 @@ function showDeskToast(text) {
   deskToastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
 }
 
-function ensureReactorScope() {
-  let canvas = $("reactor-scope");
-  if (!canvas) {
-    const box = document.querySelector(".reactor-meter-box");
-    if (box) {
-      canvas = document.createElement("canvas");
-      canvas.id = "reactor-scope";
-      canvas.className = "reactor-scope";
-      canvas.width = 380;
-      canvas.height = 54;
-      box.appendChild(canvas);
-    }
+function setupRolePicker() {
+  if ($("role-picker") || !stampDropzone || !stampDropzone.parentElement) return;
+  const picker = document.createElement("div");
+  picker.id = "role-picker";
+  picker.className = "role-picker";
+  picker.innerHTML = `
+    <button type="button" class="role-opt ${state.userRole === "observer" ? "is-selected" : ""}" data-role="observer">
+      <strong>РЕЖИМ НАБЛЮДАТЕЛЯ</strong>
+      <span>Свободный просмотр 3D-бункера, жителей, архивов, реактора и стройки без давления смены.</span>
+    </button>
+    <button type="button" class="role-opt ${state.userRole === "worker" ? "is-selected" : ""}" data-role="worker">
+      <strong>РАБОТНИК РЕАКТОРА</strong>
+      <span>Сюжетная рабочая смена: холодный пуск, пылевая буря, расширение ГРК-01 и ликвидация ЧП.</span>
+    </button>`;
+  stampDropzone.parentElement.insertBefore(picker, stampDropzone);
+
+  picker.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-role]");
+    if (!btn || state.isStamped) return;
+    state.userRole = btn.dataset.role;
+    sessionStorage.setItem("ful_user_role", state.userRole);
+    audio.playSwitch();
+    picker.querySelectorAll(".role-opt").forEach((b) =>
+      b.classList.toggle("is-selected", b.dataset.role === state.userRole)
+    );
+  });
+}
+
+function getWorkerShiftObjective() {
+  const doneReactor = new Set(JSON.parse(sessionStorage.getItem("ful_reactor_done_v2") || "[]"));
+  const builtCount = shelterSlotsCache.filter((s) => s.state === "built").length;
+
+  if (!doneReactor.has("cold_start")) {
+    return {
+      step: "1/4",
+      text: "СМЕНА РАБОТНИКА: откройте Щит реактора и выполните «1. Холодный пуск» (синхронизация 50 Гц).",
+      action: "reactor",
+      btn: "К РЕАКТОРУ"
+    };
   }
-  return canvas;
+  if (!doneReactor.has("dust_storm")) {
+    return {
+      step: "2/4",
+      text: "СМЕНА РАБОТНИКА: стабилизируйте энергоузел в режиме «3. Пылевая буря».",
+      action: "reactor",
+      btn: "К РЕАКТОРУ"
+    };
+  }
+  if (builtCount < 1) {
+    return {
+      step: "3/4",
+      text: "СМЕНА РАБОТНИКА: в пульте ГРК-01 расчистите завал и постройте 1 модуль (он появится на 3D-карте).",
+      action: "shelter",
+      btn: "В ПУЛЬТ ГРК-01"
+    };
+  }
+  if (!doneReactor.has("well_surge") && !doneReactor.has("rad_leak")) {
+    return {
+      step: "4/4",
+      text: "СМЕНА РАБОТНИКА: ликвидируйте аварию «5. Гидроудар -5» или «7. Течь 1-го контура».",
+      action: "reactor",
+      btn: "К АВАРИИ"
+    };
+  }
+  return {
+    step: "ГОТОВО",
+    text: "СМЕНА РАБОТНИКА РЕАКТОРА ВЫПОЛНЕНА! Все системы ГРК-01 работают в штатном режиме.",
+    done: true
+  };
+}
+
+function renderWorkerShiftBar() {
+  let bar = $("worker-shift-bar");
+  if (state.userRole !== "worker" || deskScreen.classList.contains("hidden")) {
+    if (bar) bar.classList.add("hidden");
+    return;
+  }
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "worker-shift-bar";
+    bar.className = "worker-shift-bar";
+    document.body.appendChild(bar);
+  }
+  const obj = getWorkerShiftObjective();
+  bar.classList.remove("hidden");
+  bar.classList.toggle("is-done", Boolean(obj.done));
+  bar.innerHTML = `
+    <strong>[${obj.step}]</strong>
+    <span>${obj.text}</span>
+    ${obj.action ? `<button type="button" data-shift-go="${obj.action}">${obj.btn}</button>` : ""}`;
+  bar.querySelector("[data-shift-go]")?.addEventListener("click", () => {
+    audio.playSwitch();
+    openView(obj.action);
+  });
+}
+
+function openResidentDossier(npcId, shelterFilter = "ALL") {
+  state.activeTab = "population";
+  openView("terminal");
+  if (residentRoster) residentRoster.focusResident(npcId, shelterFilter);
+}
+
+function openMapRoomFromShelter(roomId, floorId) {
+  state.activeFloorFilter = floorId || "ALL";
+  state.activeRoomId = roomId;
+  state.activeTab = "map";
+  openView("terminal");
 }
 
 function ensureCompromiseButton() {
@@ -763,12 +832,14 @@ function syncHudButtons() {
 }
 
 function updateDeskProgress() {
+  const roleTag = state.userRole === "worker" ? "РАБОТНИК" : "НАБЛЮДАТЕЛЬ";
   deskUserChip.textContent = state.isValentine
     ? `ПРЕДСЕДАТЕЛЬ: ${state.agentName.toUpperCase()} [D4C]`
-    : `СОТРУДНИК: ${state.agentName.toUpperCase()}`;
+    : `${roleTag}: ${state.agentName.toUpperCase()}`;
   deskOmegaStatus.textContent = state.classifiedUnlocked ? "ОТКРЫТ" : "ЗАКРЫТ";
   deskSignalsStatus.textContent = `${state.foundSignals.size}/${ALL_RADIO_SIGNALS.length}`;
-  deskReactorStatus.textContent = `${state.reactorCompleted.size}/${REACTOR_CONFIG.scenarios.length}`;
+  const doneReactor = JSON.parse(sessionStorage.getItem("ful_reactor_done_v2") || "[]");
+  deskReactorStatus.textContent = `${doneReactor.length}/${REALISTIC_SCENARIOS.length}`;
   deskDispatchStatus.textContent = `${state.dispatchHistory.length}/${DISPATCH_CASES.length}`;
   if (shelterSim) {
     const sum = shelterSim.getSummary();
@@ -814,7 +885,9 @@ function executeStampSequence(agentName) {
     paperSheet.classList.add("sheet-shake");
     gateStatus.textContent = isValentineName(agentName)
       ? "ОСОБАЯ ПЕЧАТЬ ПРИНЯТА. ОТКРЫТ ДОСТУП ПРЕДСЕДАТЕЛЯ..."
-      : "ПЕЧАТЬ ПРИНЯТА. ВХОД В КАБИНЕТ УЧЁТА ГРК-01...";
+      : state.userRole === "worker"
+        ? "СМЕНА РАБОТНИКА РЕАКТОРА ПОДТВЕРЖДЕНА. ВХОД В ГРК-01..."
+        : "ПЕЧАТЬ ПРИНЯТА. ВХОД В КАБИНЕТ УЧЁТА ГРК-01...";
     gateStatus.className = "gate-status is-ok";
     sessionStorage.setItem("ful_agent_name", agentName);
   }, 85);
@@ -896,7 +969,7 @@ nameInput.addEventListener("input", () => {
     nameInput.classList.remove("input-error");
     gateStatus.textContent = isValentineName(val)
       ? "Обнаружен Председатель Госсовета. Ставьте печать для активации D4C."
-      : "Бланк заполнен. Перетащите печать на «М. П.» или нажмите на поле.";
+      : "Бланк заполнен. Выберите режим и перетащите печать на «М. П.».";
     gateStatus.className = "gate-status";
   }
 });
@@ -912,6 +985,66 @@ function showValentineBanner() {
   valentineToast.classList.remove("hidden");
   setTimeout(() => valentineToast.classList.add("hidden"), 5200);
 }
+
+function clearOverloadBodyFx() {
+  document.body.classList.remove(...HAZARD_CLASSES);
+  state.activeHazardIds = [];
+  if (deskScene) deskScene.setEmergencyMode(false);
+  if (bunkerMap3D) {
+    bunkerMap3D.setOverloadAlert(false);
+    bunkerMap3D.setOverloadHazards([]);
+  }
+}
+
+function applyHazardBodyFx(ids) {
+  document.body.classList.remove(...HAZARD_CLASSES);
+  ids.forEach((id) => {
+    const ov = OVERLOAD_EFFECTS[id];
+    if (ov && ov.fxClass) document.body.classList.add(ov.fxClass);
+  });
+}
+
+function triggerReactorEnding(endingKey, customReason = null) {
+  if (state.exploded) return;
+  state.exploded = true;
+  audio.stopMusic();
+  audio.playExplosion();
+
+  const end = OVERLOAD_ENDINGS[endingKey] || OVERLOAD_ENDINGS.core;
+  const tagEl = explosionCard.querySelector(".exp-tag");
+  const titleEl = explosionCard.querySelector("h2");
+  const stats = explosionCard.querySelectorAll(".exp-stats span");
+  if (tagEl) tagEl.textContent = end.tag;
+  if (titleEl) titleEl.textContent = end.title;
+  explosionReason.textContent = customReason || end.reason;
+  if (stats[0]) stats[0].textContent = end.stat1;
+  if (stats[1]) stats[1].textContent = end.stat2;
+
+  explosionCard.classList.add("hidden");
+  explosionFlash.classList.remove("boom");
+  explosionOverlay.classList.remove("hidden", "is-shaking");
+  void explosionOverlay.offsetWidth;
+  explosionOverlay.classList.add("is-shaking");
+  explosionFlash.classList.add("boom");
+
+  setTimeout(() => {
+    explosionCard.classList.remove("hidden");
+  }, 1150);
+}
+
+$("explosion-reboot-btn").addEventListener("click", () => {
+  state.exploded = false;
+  audio.playConfirm();
+  clearOverloadBodyFx();
+  explosionOverlay.classList.add("hidden");
+  explosionOverlay.classList.remove("is-shaking");
+  explosionFlash.classList.remove("boom");
+  if (state.musicEnabled && state.soundEnabled) audio.startMusic();
+  if (reactorConsole) {
+    reactorConsole._loadScenario(reactorConsole.scenarioIdx);
+    if (state.activeView === "reactor") reactorConsole.start();
+  }
+});
 
 function enterDesk(agentName) {
   state.agentName = agentName;
@@ -946,14 +1079,31 @@ function enterDesk(agentName) {
         state.expeditionActive = active;
         if (bunkerMap3D) bunkerMap3D.setExpeditionActive(active);
       },
+      onSlotsChange(slots) {
+        shelterSlotsCache = slots;
+        if (bunkerMap3D) bunkerMap3D.setShelterSlots(slots);
+        renderWorkerShiftBar();
+      },
+      onOpenResident(npcId, roomId) {
+        openResidentDossier(npcId, roomId || "ALL");
+      },
+      onOpenMapRoom(roomId, floorId) {
+        openMapRoomFromShelter(roomId, floorId);
+      },
       onUpdateProgress(sum) {
         state.expeditionActive = sum.hasExpedition;
+        shelterSeasonCache = sum.seasonId || "normal";
+        if (bunkerMap3D) bunkerMap3D.setSurfaceSeason(shelterSeasonCache);
         deskShelterStatus.textContent = `Ц.${sum.cycle} (${sum.avg}%)`;
       }
     });
-    state.expeditionActive = shelterSim.getSummary().hasExpedition;
+    const sum = shelterSim.getSummary();
+    state.expeditionActive = sum.hasExpedition;
+    shelterSeasonCache = sum.seasonId || "normal";
+    shelterSlotsCache = shelterSim.getSlots();
   } else {
     shelterSim.setValentineMode(state.isValentine);
+    shelterSlotsCache = shelterSim.getSlots();
   }
 
   if (!deskScene) {
@@ -989,6 +1139,7 @@ function enterDesk(agentName) {
   deskScene.setLamp(state.lampOn);
   applyCurrentTheme();
   updateDeskProgress();
+  renderWorkerShiftBar();
   syncHudButtons();
   deskScene.resetCamera();
   deskScene.start();
@@ -1000,14 +1151,11 @@ function stopViewBackgroundTasks() {
     cancelAnimationFrame(state.radioAnimId);
     state.radioAnimId = null;
   }
-  if (state.reactorScopeAnimId) {
-    cancelAnimationFrame(state.reactorScopeAnimId);
-    state.reactorScopeAnimId = null;
-  }
   audio.stopRadioNoise();
   crtShader.stop();
   if (bunkerMap3D) bunkerMap3D.stop();
   if (shelterSim) shelterSim.stop();
+  if (reactorConsole) reactorConsole.stop();
 }
 
 function closeAllViews() {
@@ -1015,6 +1163,7 @@ function closeAllViews() {
   ALL_VIEWS.forEach((v) => v.classList.add("hidden"));
   state.activeView = null;
   updateDeskProgress();
+  renderWorkerShiftBar();
   if (deskScene) {
     deskScene.resetCamera();
     deskScene.start();
@@ -1036,7 +1185,7 @@ function openTerminalWithBoot() {
     state.isValentine
       ? `ОСОБЫЙ ДОПУСК: ${state.agentName.toUpperCase()} // ПРОТОКОЛ D4C`
       : `ПОЛЬЗОВАТЕЛЬ: ${state.agentName.toUpperCase()}`,
-    "ЗАГРУЗКА 3D-МОДЕЛИ ГРК-01 + ПОВЕРХНОСТЬ ....... [OK]",
+    "ЗАГРУЗКА 3D-БУНКЕРА И КАРТОТЕКИ ЖИТЕЛЕЙ ....... [OK]",
     "ПЕРЕХОД В РАБОЧИЙ РЕЖИМ..."
   ];
 
@@ -1055,6 +1204,11 @@ function openTerminalWithBoot() {
   }, 145);
 }
 
+function syncActiveTabUI(tabId) {
+  document.querySelectorAll(".tab-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === tabId));
+  document.querySelectorAll(".tab-panel").forEach((panel) => panel.classList.toggle("active", panel.id === `tab-${tabId}`));
+}
+
 function openView(name) {
   stopViewBackgroundTasks();
   if (deskScene) deskScene.stop();
@@ -1069,6 +1223,7 @@ function openView(name) {
     renderPopulationTab();
     renderMinistriesTab();
     renderClassifiedTab();
+    syncActiveTabUI(state.activeTab);
     terminalView.classList.remove("hidden");
     crtShader.setTheme(getCurrentTheme().id);
     crtShader.start();
@@ -1082,9 +1237,45 @@ function openView(name) {
     }
   } else if (name === "reactor") {
     audio.playSwitch();
-    renderReactorView();
     reactorView.classList.remove("hidden");
-    startReactorScope();
+    const hw = reactorView.querySelector(".reactor-hardware");
+    if (!reactorConsole && hw) {
+      hw.innerHTML = `
+        <div class="radio-top-strip">
+          <span>ЩИТ ЭНЕРГОУЗЛА ГРК-01 // 42 ОРГАНА УПРАВЛЕНИЯ И КАРТА ПОВРЕЖДЕНИЙ</span>
+          <button type="button" class="hw-btn hw-btn-back" data-close-view>НАЗАД НА СТОЛ</button>
+        </div>
+        <div id="rc-mount"></div>`;
+      hw.querySelector("[data-close-view]")?.addEventListener("click", () => {
+        audio.playRelay(1300, 0.08);
+        closeAllViews();
+      });
+      reactorConsole = new ReactorConsole(hw.querySelector("#rc-mount"), {
+        onSound(kind) {
+          if (kind === "confirm") audio.playConfirm();
+          else if (kind === "alarm") audio.playAlarm();
+          else if (kind === "error") audio.playError();
+          else audio.playSwitch();
+        },
+        onHazardsChange(ids, alertOn) {
+          state.activeHazardIds = ids;
+          applyHazardBodyFx(ids);
+          if (deskScene) deskScene.setEmergencyMode(alertOn);
+          if (bunkerMap3D) {
+            bunkerMap3D.setOverloadAlert(alertOn);
+            bunkerMap3D.setOverloadHazards(ids);
+          }
+        },
+        onEnding(endingKey, reason) {
+          triggerReactorEnding(endingKey, reason);
+        },
+        onCommit(doneCount, totalCount) {
+          deskReactorStatus.textContent = `${doneCount}/${totalCount}`;
+          renderWorkerShiftBar();
+        }
+      });
+    }
+    reactorConsole?.start();
   } else if (name === "dispatches") {
     audio.playPaper();
     ensureCompromiseButton();
@@ -1125,349 +1316,6 @@ document.querySelectorAll("[data-close-view]").forEach((btn) => {
     closeAllViews();
   });
 });
-
-/* ---------------- РЕАКТОР: СОХРАНЕНИЕ ПРОФИЛЕЙ, 7 КОНЦОВОК, ОСЦИЛЛОГРАФ ---------------- */
-
-function getActiveCircuits() {
-  const scen = REACTOR_CONFIG.scenarios[state.reactorScenarioIdx];
-  return REACTOR_CONFIG.circuits.map((c) => {
-    const ov = scen.overrides[c.id] || {};
-    return { ...c, minSafe: ov.minSafe ?? c.minSafe, optimal: ov.optimal ?? c.optimal };
-  });
-}
-
-function clearOverloadBodyFx() {
-  document.body.classList.remove(...HAZARD_CLASSES);
-  state.activeHazardIds = [];
-  if (deskScene) deskScene.setEmergencyMode(false);
-  if (bunkerMap3D) {
-    bunkerMap3D.setOverloadAlert(false);
-    bunkerMap3D.setOverloadHazards([]);
-  }
-}
-
-function triggerReactorEnding(endingKey, customReason = null) {
-  if (state.exploded) return;
-  state.exploded = true;
-  audio.stopMusic();
-  audio.playExplosion();
-
-  const end = OVERLOAD_ENDINGS[endingKey] || OVERLOAD_ENDINGS.core;
-  const tagEl = explosionCard.querySelector(".exp-tag");
-  const titleEl = explosionCard.querySelector("h2");
-  const stats = explosionCard.querySelectorAll(".exp-stats span");
-  if (tagEl) tagEl.textContent = end.tag;
-  if (titleEl) titleEl.textContent = end.title;
-  explosionReason.textContent = customReason || end.reason;
-  if (stats[0]) stats[0].textContent = end.stat1;
-  if (stats[1]) stats[1].textContent = end.stat2;
-
-  explosionCard.classList.add("hidden");
-  explosionFlash.classList.remove("boom");
-  explosionOverlay.classList.remove("hidden", "is-shaking");
-  void explosionOverlay.offsetWidth;
-  explosionOverlay.classList.add("is-shaking");
-  explosionFlash.classList.add("boom");
-
-  setTimeout(() => {
-    explosionCard.classList.remove("hidden");
-  }, 1150);
-}
-
-$("explosion-reboot-btn").addEventListener("click", () => {
-  state.exploded = false;
-  audio.playConfirm();
-  const curScen = REACTOR_CONFIG.scenarios[state.reactorScenarioIdx];
-  delete state.reactorSavedProfiles[curScen.id];
-  sessionStorage.setItem("ful_reactor_profiles", JSON.stringify(state.reactorSavedProfiles));
-  clearOverloadBodyFx();
-  initReactorValues(state.reactorScenarioIdx);
-  explosionOverlay.classList.add("hidden");
-  explosionOverlay.classList.remove("is-shaking");
-  explosionFlash.classList.remove("boom");
-  if (state.musicEnabled && state.soundEnabled) audio.startMusic();
-  renderReactorView();
-});
-
-function startReactorScope() {
-  const canvas = ensureReactorScope();
-  if (!canvas) return;
-  if (state.reactorScopeAnimId) cancelAnimationFrame(state.reactorScopeAnimId);
-  const ctx = canvas.getContext("2d");
-
-  const draw = () => {
-    if (state.activeView !== "reactor") return;
-    const scen = REACTOR_CONFIG.scenarios[state.reactorScenarioIdx];
-    const critLimit = scen.maxPower + 28;
-    const used = REACTOR_CONFIG.circuits.reduce((s, c) => s + (state.reactorValues[c.id] || 0), 0);
-    const ratio = Math.min(1.25, used / critLimit);
-
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.fillStyle = "#050a06";
-    ctx.fillRect(0, 0, w, h);
-
-    ctx.strokeStyle = "rgba(61, 255, 114, 0.14)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, h / 2);
-    ctx.lineTo(w, h / 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = ratio > 0.86 ? "#ff4c3b" : ratio > 0.72 ? "#ffb62e" : "#3dff72";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    const amp = 6 + ratio * 15;
-    const jitter = ratio > 0.76 ? (ratio - 0.72) * 20 : 0.6;
-    for (let x = 0; x <= w; x += 4) {
-      const y =
-        h / 2 +
-        Math.sin(x * 0.06 + state.reactorScopePhase) * amp +
-        (Math.random() * 2 - 1) * jitter;
-      if (x === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-
-    state.reactorScopePhase += 0.12 + ratio * 0.16;
-    state.reactorScopeAnimId = requestAnimationFrame(draw);
-  };
-  draw();
-}
-
-function renderReactorView() {
-  ensureReactorScope();
-  const scenTabs = $("reactor-scenario-tabs");
-  const briefEl = $("reactor-brief");
-  const gridEl = $("reactor-circuits-grid");
-  const scen = REACTOR_CONFIG.scenarios[state.reactorScenarioIdx];
-
-  scenTabs.innerHTML = REACTOR_CONFIG.scenarios
-    .map((s, i) => `<button type="button" class="reactor-scen-btn ${i === state.reactorScenarioIdx ? "active" : ""} ${state.reactorCompleted.has(s.id) ? "is-done" : ""}" data-rscen="${i}">${s.title}</button>`)
-    .join("");
-
-  scenTabs.querySelectorAll("[data-rscen]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      audio.playSwitch();
-      initReactorValues(Number(btn.dataset.rscen));
-      renderReactorView();
-    });
-  });
-
-  briefEl.innerHTML = `<strong>${scen.title}</strong>${scen.desc}`;
-  const circuits = getActiveCircuits();
-
-  gridEl.innerHTML = circuits
-    .map((c) => {
-      const val = state.reactorValues[c.id];
-      const ov = OVERLOAD_EFFECTS[c.id];
-      const markPct = Math.round((c.minSafe / c.max) * 100);
-      const valPct = Math.round((val / c.max) * 100);
-      const isOver = ov && val >= ov.threshold;
-      const cls = isOver ? "is-over" : val < c.minSafe ? "is-low" : val >= c.optimal ? "is-optimal" : "";
-      const tag = val >= c.max ? "МАКС. АВАРИЯ!" : isOver ? "ПЕРЕГРУЗ!" : val < c.minSafe ? "НИЖЕ НОРМЫ" : val >= c.optimal ? "ОПТИМУМ" : "ДОПУСТИМО";
-      return `
-        <div class="circuit-card ${cls}" data-cid="${c.id}">
-          <div class="circuit-top">
-            <span class="circuit-name">${c.name}</span>
-            <span class="circuit-sector">${c.sector}</span>
-          </div>
-          <div class="circuit-desc">${c.desc}</div>
-          <div class="circuit-controls">
-            <button type="button" class="circuit-step-btn" data-step="-1" data-target="${c.id}">−</button>
-            <input type="range" min="0" max="${c.max}" step="1" value="${val}" data-slider="${c.id}">
-            <button type="button" class="circuit-step-btn" data-step="1" data-target="${c.id}">+</button>
-            <span class="circuit-val" data-val="${c.id}">${val} ед.</span>
-          </div>
-          <div class="circuit-bar-track">
-            <div class="circuit-bar-fill" data-fill="${c.id}" style="width:${valPct}%"></div>
-            <div class="circuit-min-mark" style="left:${markPct}%"></div>
-          </div>
-          <div class="circuit-meta">
-            <span>МИН: ${c.minSafe} • ПЕРЕГРУЗ: ${ov ? ov.threshold : c.max} • МАКС: ${c.max}</span>
-            <span class="circuit-state-tag" data-tag="${c.id}">${tag}</span>
-          </div>
-        </div>`;
-    })
-    .join("");
-
-  gridEl.querySelectorAll("[data-slider]").forEach((slider) => {
-    slider.addEventListener("input", () => {
-      state.reactorValues[slider.dataset.slider] = Number(slider.value);
-      updateReactorLiveState();
-    });
-  });
-
-  gridEl.querySelectorAll("[data-step]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      audio.playRelay(1650, 0.06);
-      const id = btn.dataset.target;
-      const c = circuits.find((item) => item.id === id);
-      const next = Math.max(0, Math.min(c.max, state.reactorValues[id] + Number(btn.dataset.step)));
-      state.reactorValues[id] = next;
-      const slider = gridEl.querySelector(`[data-slider="${id}"]`);
-      if (slider) slider.value = String(next);
-      updateReactorLiveState();
-    });
-  });
-
-  updateReactorLiveState();
-}
-
-function updateReactorLiveState() {
-  const scen = REACTOR_CONFIG.scenarios[state.reactorScenarioIdx];
-  const critLimit = scen.maxPower + 28;
-  const circuits = getActiveCircuits();
-  let used = 0;
-  let lowCount = 0;
-  const activeHazards = [];
-  const activeIds = [];
-
-  document.body.classList.remove(...HAZARD_CLASSES);
-
-  circuits.forEach((c) => {
-    const val = state.reactorValues[c.id];
-    used += val;
-    const ov = OVERLOAD_EFFECTS[c.id];
-    const isOver = Boolean(ov && val >= ov.threshold);
-    const isLow = val < c.minSafe;
-    const isOpt = val >= c.optimal && !isOver;
-    if (isLow) lowCount += 1;
-    if (isOver) {
-      activeHazards.push(ov);
-      activeIds.push(c.id);
-      document.body.classList.add(ov.fxClass);
-    }
-
-    const card = document.querySelector(`.circuit-card[data-cid="${c.id}"]`);
-    const valEl = document.querySelector(`[data-val="${c.id}"]`);
-    const fillEl = document.querySelector(`[data-fill="${c.id}"]`);
-    const tagEl = document.querySelector(`[data-tag="${c.id}"]`);
-    if (card) {
-      card.classList.toggle("is-over", isOver);
-      card.classList.toggle("is-low", !isOver && isLow);
-      card.classList.toggle("is-optimal", !isOver && !isLow && isOpt);
-    }
-    if (valEl) valEl.textContent = `${val} ед.`;
-    if (fillEl) fillEl.style.width = `${Math.round((val / c.max) * 100)}%`;
-    if (tagEl) tagEl.textContent = val >= c.max ? "МАКС. АВАРИЯ!" : isOver ? "ПЕРЕГРУЗ!" : isLow ? "НИЖЕ НОРМЫ" : isOpt ? "ОПТИМУМ" : "ДОПУСТИМО";
-  });
-
-  state.activeHazardIds = activeIds;
-  $("reactor-used-val").textContent = String(used);
-  $("reactor-max-val").textContent = String(scen.maxPower);
-  $("reactor-crit-val").textContent = String(critLimit);
-
-  const badge = $("reactor-status-badge");
-  const bar = $("reactor-bar-fill");
-  const hazardsBox = $("reactor-hazards-box");
-
-  bar.style.width = `${Math.min(100, Math.round((used / critLimit) * 100))}%`;
-  const overload = used > scen.maxPower || activeHazards.length > 0;
-  const nearBoom = used >= critLimit - 8;
-
-  badge.classList.toggle("is-danger", nearBoom || used > scen.maxPower);
-  badge.classList.toggle("is-warn", !nearBoom && used <= scen.maxPower && (lowCount > 0 || activeHazards.length > 0));
-  bar.classList.toggle("is-danger", nearBoom || used > scen.maxPower);
-  bar.classList.toggle("is-warn", !nearBoom && used <= scen.maxPower && (lowCount > 0 || activeHazards.length > 0));
-
-  if (used >= critLimit) badge.textContent = "КРИТ. РАЗГОН!";
-  else if (used > scen.maxPower) badge.textContent = `ПЕРЕГРУЗ +${used - scen.maxPower}`;
-  else if (activeHazards.length > 0) badge.textContent = `АВАРИЙ: ${activeHazards.length}`;
-  else if (lowCount > 0) badge.textContent = `ДЕФИЦИТ (${lowCount})`;
-  else badge.textContent = "БАЛАНС";
-
-  if (deskScene) deskScene.setEmergencyMode(overload);
-  if (bunkerMap3D) {
-    bunkerMap3D.setOverloadAlert(overload);
-    bunkerMap3D.setOverloadHazards(activeIds);
-  }
-
-  if (activeHazards.length > 0) {
-    hazardsBox.classList.remove("hidden");
-    hazardsBox.innerHTML = activeHazards
-      .map((h) => `<div><strong>[АВАРИЯ] ${h.title}:</strong> ${h.text}</div>`)
-      .join("");
-  } else {
-    hazardsBox.classList.add("hidden");
-  }
-
-  if (used >= critLimit && state.activeView === "reactor") {
-    triggerReactorEnding(
-      "core",
-      `Суммарная нагрузка достигла ${used} ед. (при критическом пределе ${critLimit} ед.). Теплообменник яруса -4 не выдержал давления, произошёл тепловой взрыв энергоузла.`
-    );
-  }
-}
-
-$("reactor-reset-btn").addEventListener("click", () => {
-  audio.playSwitch();
-  const curScen = REACTOR_CONFIG.scenarios[state.reactorScenarioIdx];
-  delete state.reactorSavedProfiles[curScen.id];
-  sessionStorage.setItem("ful_reactor_profiles", JSON.stringify(state.reactorSavedProfiles));
-  clearOverloadBodyFx();
-  initReactorValues(state.reactorScenarioIdx);
-  renderReactorView();
-  const fb = $("reactor-feedback");
-  fb.textContent = "Аварийные контуры и сохранённый профиль сброшены к базовым параметрам.";
-  fb.className = "reactor-feedback";
-});
-
-$("reactor-overload-btn").addEventListener("click", () => {
-  audio.playAlarm();
-  const circuits = getActiveCircuits();
-  const overloaded = circuits
-    .filter((c) => OVERLOAD_EFFECTS[c.id] && state.reactorValues[c.id] >= OVERLOAD_EFFECTS[c.id].threshold)
-    .sort((a, b) => state.reactorValues[b.id] / b.max - state.reactorValues[a.id] / a.max);
-
-  if (overloaded.length === 1) {
-    triggerReactorEnding(overloaded[0].id);
-    return;
-  }
-  REACTOR_CONFIG.circuits.forEach((c) => { state.reactorValues[c.id] = c.max; });
-  updateReactorLiveState();
-});
-
-$("reactor-commit-btn").addEventListener("click", () => {
-  const scen = REACTOR_CONFIG.scenarios[state.reactorScenarioIdx];
-  const critLimit = scen.maxPower + 28;
-  const circuits = getActiveCircuits();
-  const used = circuits.reduce((sum, c) => sum + state.reactorValues[c.id], 0);
-  const low = circuits.filter((c) => state.reactorValues[c.id] < c.minSafe);
-  const maxed = circuits.find((c) => state.reactorValues[c.id] >= c.max);
-  const fb = $("reactor-feedback");
-
-  if (used >= critLimit) {
-    triggerReactorEnding("core");
-    return;
-  }
-  if (maxed) {
-    triggerReactorEnding(maxed.id);
-    return;
-  }
-  if (low.length > 0) {
-    audio.playError();
-    fb.textContent = `ОТКАЗ: контуры ниже безопасного минимума — ${low.map((c) => c.name).join(", ")}.`;
-    fb.className = "reactor-feedback is-err";
-    return;
-  }
-
-  audio.playConfirm();
-  state.reactorSavedProfiles[scen.id] = { ...state.reactorValues };
-  sessionStorage.setItem("ful_reactor_profiles", JSON.stringify(state.reactorSavedProfiles));
-  state.reactorCompleted.add(scen.id);
-  sessionStorage.setItem("ful_reactor_done", JSON.stringify(Array.from(state.reactorCompleted)));
-
-  fb.textContent =
-    used > scen.maxPower || state.activeHazardIds.length > 0
-      ? `СМЕНА «${scen.title}» СОХРАНЕНА В РЕЖИМЕ ПЕРЕГРУЗА (${used}/${scen.maxPower} ед.). Аварии видны на 3D-карте ГРК-01.`
-      : `СМЕНА «${scen.title}» УТВЕРЖДЕНА И СОХРАНЕНА (${used}/${scen.maxPower} ед.).`;
-  fb.className = used > scen.maxPower ? "reactor-feedback is-err" : "reactor-feedback is-ok";
-  updateDeskProgress();
-  renderReactorView();
-});
-
-/* ---------------- ДОНЕСЕНИЯ (3 ВАРИАНТА + 4 КОНЦОВКИ КРИЗИСА) ---------------- */
 
 function getCompromiseChoice(item) {
   const delta = {};
@@ -1616,8 +1464,6 @@ $("dispatch-reset-btn").addEventListener("click", () => {
   renderDispatchesView();
 });
 
-/* ---------------- 3D-КАРТА БУНКЕРА + ПОВЕРХНОСТЬ ---------------- */
-
 function findRoomById(roomId) {
   for (const floor of BUNKER_FLOORS) {
     const room = floor.rooms.find((r) => r.id === roomId);
@@ -1722,6 +1568,29 @@ function renderMapDossier() {
     </table>
     <div><div class="term-block-title">НАЗНАЧЕНИЕ СЕКТОРА</div><p class="room-note">${room.desc}</p></div>
     <div><div class="term-block-title">СВОДКА ДЕЖУРНОГО</div><div class="room-log">${room.log}</div></div>`;
+
+  const roomCrew = getResidentsByMapRoom(room.id);
+  if (roomCrew.length > 0) {
+    const block = document.createElement("div");
+    block.innerHTML = `
+      <div class="term-block-title">ПЕРСОНАЛ СЕКТОРА (КЛИК — ЛИЧНОЕ ДЕЛО)</div>
+      <div class="mini-crew-strip">
+        ${roomCrew
+          .map(
+            (npc) => `<button type="button" class="mini-crew-chip" data-map-npc="${npc.id}">
+              ${renderPortraitSVG(npc, 32)}<span>${npc.name}</span>
+            </button>`
+          )
+          .join("")}
+      </div>`;
+    block.querySelectorAll("[data-map-npc]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        audio.playSwitch();
+        openResidentDossier(btn.dataset.mapNpc, "ALL");
+      });
+    });
+    mapRoomDossier.appendChild(block);
+  }
 }
 
 function activateBunkerMap3D() {
@@ -1738,6 +1607,8 @@ function activateBunkerMap3D() {
   bunkerMap3D.setOverloadHazards(state.activeHazardIds);
   bunkerMap3D.setOverloadAlert(state.activeHazardIds.length > 0);
   bunkerMap3D.setExpeditionActive(state.expeditionActive);
+  bunkerMap3D.setShelterSlots(shelterSlotsCache);
+  bunkerMap3D.setSurfaceSeason(shelterSeasonCache);
   bunkerMap3D.setFloorFilter(state.activeFloorFilter);
   if (state.activeFloorFilter !== "SURFACE") {
     const { floor, room } = findRoomById(state.activeRoomId);
@@ -1784,8 +1655,6 @@ mapResetCamBtn.addEventListener("click", () => {
   audio.playRelay(1500, 0.07);
   bunkerMap3D.resetCamera();
 });
-
-/* ---------------- УСТАВ, БЛОКНОТ И РАДИО С РАЗНОЙ МУЗЫКОЙ ---------------- */
 
 function renderCharter() {
   const nav = $("charter-nav");
@@ -1950,8 +1819,6 @@ radioLockBtn.addEventListener("click", () => {
   updateDeskProgress();
 });
 
-/* ---------------- ВКЛАДКИ ТЕРМИНАЛА И ВЗЛОМ ОМЕГА ---------------- */
-
 function renderLoreTab() {
   $("tab-lore").innerHTML = `
     <div class="sec-bar">
@@ -2024,7 +1891,8 @@ function selectFaction(index) {
 
 function renderPopulationTab() {
   const total = POPULATION_DATA.reduce((s, i) => s + i.count, 0);
-  $("tab-population").innerHTML = `
+  const tab = $("tab-population");
+  tab.innerHTML = `
     <div class="sec-bar">
       <h2>Численность комплекса: ${total} человек</h2>
       <span class="sec-code">УЧЁТ МВД И МИНЭКОНОМИКИ</span>
@@ -2044,6 +1912,21 @@ function renderPopulationTab() {
         </tbody></table>
       </div>
     </div>`;
+
+  const wrap = document.createElement("div");
+  wrap.style.marginTop = "22px";
+  wrap.innerHTML = `
+    <div class="term-block-title">ЛИЧНЫЕ ДЕЛА И ПОРТРЕТЫ ЖИТЕЛЕЙ ГРК-01 (18 ПРОФИЛЕЙ)</div>
+    <div id="residents-roster-mount"></div>`;
+  tab.appendChild(wrap);
+
+  residentRoster = new ResidentRoster($("residents-roster-mount"), {
+    onSound(kind) {
+      if (kind === "switch") audio.playSwitch();
+      else audio.playRelay(1750, 0.06);
+    }
+  });
+  residentRoster.render();
 }
 
 function renderMinistriesTab() {
@@ -2259,8 +2142,7 @@ function handleBracketBonus(id, label) {
 function switchTab(tabId) {
   state.activeTab = tabId;
   audio.playRelay(1700, 0.06);
-  document.querySelectorAll(".tab-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === tabId));
-  document.querySelectorAll(".tab-panel").forEach((panel) => panel.classList.toggle("active", panel.id === `tab-${tabId}`));
+  syncActiveTabUI(tabId);
   if (tabId === "map") activateBunkerMap3D();
   else if (bunkerMap3D) bunkerMap3D.stop();
 }
@@ -2322,6 +2204,7 @@ deskExitBtn.addEventListener("click", () => {
   audio.stopAmbient();
   audio.stopMusic();
   if (deskScene) deskScene.stop();
+  $("worker-shift-bar")?.classList.add("hidden");
   sessionStorage.removeItem("ful_agent_name");
   state.isStamped = false;
   state.isValentine = false;
@@ -2334,7 +2217,7 @@ deskExitBtn.addEventListener("click", () => {
   updateStampVisualForName("");
   stampDropzone.classList.remove("is-stamped", "is-over");
   returnStampToDock();
-  gateStatus.textContent = "Впишите имя и перетащите печать на поле «М. П.» (или нажмите на него на телефоне).";
+  gateStatus.textContent = "Выберите режим, впишите имя и перетащите печать на поле «М. П.».";
   gateStatus.className = "gate-status";
   syncHudButtons();
   nameInput.focus();
@@ -2379,6 +2262,7 @@ function updateClocks() {
 updateClocks();
 setInterval(updateClocks, 1000);
 syncHudButtons();
+setupRolePicker();
 
 const savedName = sessionStorage.getItem("ful_agent_name");
 if (savedName) enterDesk(savedName);

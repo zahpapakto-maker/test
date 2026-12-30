@@ -1,6 +1,17 @@
+import { getResidentsByShelterRoom, renderPortraitSVG } from "./residents.js";
+
 const SAVE_KEY = "ful_shelter_save_v2";
 const BASE_STAFF = 235;
 const BASE_CIVILIANS = 85;
+
+const ROOM_TO_MAP = {
+  reactor: { floorId: "L4", roomId: "reactor_core" },
+  water: { floorId: "L5", roomId: "deep_well" },
+  hydro: { floorId: "L3", roomId: "hydroponics" },
+  workshop: { floorId: "L4", roomId: "robot_bay" },
+  medbay: { floorId: "L2", roomId: "medbay" },
+  security: { floorId: "L0", roomId: "airlock_main" }
+};
 
 const DIFFICULTIES = {
   calm: { id: "calm", label: "СПОКОЙНЫЙ", drainMult: 0.65, incMult: 1.45, riskMod: -8 },
@@ -201,6 +212,9 @@ export class ShelterSimulator {
     this.onSound = options.onSound || (() => {});
     this.onUpdateProgress = options.onUpdateProgress || (() => {});
     this.onExpeditionChange = options.onExpeditionChange || (() => {});
+    this.onSlotsChange = options.onSlotsChange || (() => {});
+    this.onOpenResident = options.onOpenResident || (() => {});
+    this.onOpenMapRoom = options.onOpenMapRoom || (() => {});
     this.isValentineMode = Boolean(options.isValentineMode);
     this.timerId = null;
     this.speed = 1;
@@ -246,7 +260,7 @@ export class ShelterSimulator {
       ],
       logs: [
         `СИСТЕМА УПРАВЛЕНИЯ ГРК-01 ЗАПУЩЕНА${prestige > 0 ? ` (РАСШИРЕНИЕ ×${prestige + 1})` : ""}.`,
-        "Назначайте смены, расчищайте завалы для новых отсеков и следите за ЧП."
+        "Назначайте смены, расчищайте завалы для новых отсеков (они появятся на 3D-карте) и следите за ЧП."
       ],
       rooms
     };
@@ -290,6 +304,10 @@ export class ShelterSimulator {
       hasExpedition: Boolean(this.state.expedition),
       seasonId: SEASONS[this.state.seasonIdx]?.id || "normal"
     };
+  }
+
+  getSlots() {
+    return this.state.slots;
   }
 
   _countBuilding(id) {
@@ -435,6 +453,7 @@ export class ShelterSimulator {
     this.onSound("upgrade");
     this._pushLog(`Сектор ${slot.code} расчищен от завалов (−${slot.clearCost} дет.). Готов к застройке.`);
     this._saveState();
+    this.onSlotsChange(this.state.slots);
     this.render();
   }
 
@@ -450,8 +469,9 @@ export class ShelterSimulator {
     slot.state = "built";
     slot.building = bp.id;
     this.onSound("upgrade");
-    this._pushLog(`В секторе ${slot.code} построен модуль «${bp.name}» (−${bp.cost} дет.).`);
+    this._pushLog(`В секторе ${slot.code} построен модуль «${bp.name}» (−${bp.cost} дет.). Отображён на 3D-карте.`);
     this._saveState();
+    this.onSlotsChange(this.state.slots);
     this.render();
   }
 
@@ -546,6 +566,7 @@ export class ShelterSimulator {
     this.state.difficulty = keepDiff;
     this.onSound("upgrade");
     this._saveState();
+    this.onSlotsChange(this.state.slots);
     this.render();
   }
 
@@ -722,10 +743,20 @@ export class ShelterSimulator {
       this._triggerExpansion();
     } else if (act === "d4c") {
       this._triggerValentineProtocol();
+    } else if (act === "open-npc") {
+      this.onSound("click");
+      this.onOpenResident(btn.dataset.shNpc, roomId);
+    } else if (act === "open-map") {
+      const target = ROOM_TO_MAP[roomId];
+      if (target) {
+        this.onSound("switch");
+        this.onOpenMapRoom(target.roomId, target.floorId);
+      }
     } else if (act === "reset") {
       this.state = this._defaultState(0);
       this._saveState();
       this.onExpeditionChange(false);
+      this.onSlotsChange(this.state.slots);
       this.onSound("switch");
       this.render();
     }
@@ -749,6 +780,17 @@ export class ShelterSimulator {
       const cap = this._roomCapacity(def, r);
       const upgCost = this._upgradeCost(r);
       const risk = this._rushRisk(r);
+      const crew = getResidentsByShelterRoom(def.id);
+
+      const crewHtml = crew.length
+        ? `<div class="mini-crew-strip">${crew
+            .map(
+              (npc) => `<button type="button" class="mini-crew-chip" data-sh-act="open-npc" data-sh-room="${def.id}" data-sh-npc="${npc.id}" title="${npc.role}">
+                ${renderPortraitSVG(npc, 26)}<span>${npc.name.split(" ")[0]}</span>
+              </button>`
+            )
+            .join("")}</div>`
+        : "";
 
       const incidentHtml = r.incident
         ? `
@@ -768,9 +810,13 @@ export class ShelterSimulator {
               <span class="sh-room-code">[${def.code}] ${def.floor} • МК-${r.level}</span>
               <h3>${def.name}</h3>
             </div>
-            <span class="sh-room-res">${def.resLabel}</span>
+            <div style="display:flex; gap:5px; align-items:center;">
+              <button type="button" class="sh-mini" data-sh-act="open-map" data-sh-room="${def.id}" title="Показать отсек на 3D-карте">3D</button>
+              <span class="sh-room-res">${def.resLabel}</span>
+            </div>
           </div>
           <div class="sh-room-desc">${def.desc}</div>
+          ${crewHtml}
           <div class="sh-staff-row">
             <span>СМЕНА: <strong>${r.staff} / ${cap}</strong></span>
             <div class="sh-staff-btns">
@@ -796,7 +842,7 @@ export class ShelterSimulator {
         return `
           <div class="sh-slot is-rubble">
             <div class="sh-slot-head"><strong>[${slot.code}] ЗАВАЛЕННЫЙ ОТСЕК</strong><span>ПОРОДА</span></div>
-            <p>Расчистите завал, чтобы построить дополнительный модуль бункера.</p>
+            <p>Расчистите завал, чтобы построить дополнительный модуль бункера на 3D-карте.</p>
             <button type="button" class="sh-btn" data-sh-act="clear-slot" data-sh-slot="${slot.id}" ${s.parts < slot.clearCost ? "disabled" : ""}>РАСЧИСТИТЬ (${slot.clearCost} дет.)</button>
           </div>`;
       }
@@ -880,7 +926,7 @@ export class ShelterSimulator {
       <div class="sh-main-grid">
         <div class="sh-left-col">
           <div class="sh-rooms-grid">${roomsHtml}</div>
-          <div class="sh-build-title">СТРОИТЕЛЬСТВО И РАСШИРЕНИЕ ОТСЕКОВ</div>
+          <div class="sh-build-title">СТРОИТЕЛЬСТВО И РАСШИРЕНИЕ ОТСЕКОВ (СИНХРОНИЗИРОВАНО С 3D-КАРТОЙ)</div>
           <div class="sh-slots-grid">${slotsHtml}</div>
         </div>
         <aside class="sh-log-pane">
@@ -892,6 +938,7 @@ export class ShelterSimulator {
   }
 
   start() {
+    this.onSlotsChange(this.state.slots);
     this.render();
     if (this.timerId) return;
     this.timerId = setInterval(() => this._tick(0.25), 250);

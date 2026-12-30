@@ -70,7 +70,7 @@ function makeTerminalScreenTexture() {
     "> [01] ГОСУДАРСТВО И ЛОР",
     "> [02] ВНУТРЕННИЕ ФРАКЦИИ (6)",
     "> [03] 3D-БУНКЕР + ПОВЕРХНОСТЬ",
-    "> [04] ЛИЧНЫЙ СОСТАВ: 320",
+    "> [04] ЛИЧНЫЙ СОСТАВ: 320 / ДОСЬЕ",
     "> [05] ВЕДОМСТВА АППАРАТА",
     "> [06] СЕКТОР ОМЕГА [ДОСТУП]",
     "",
@@ -95,14 +95,14 @@ function makeReactorFaceTexture() {
   ctx.fillStyle = "#3dff72";
   ctx.font = "bold 20px monospace";
   ctx.fillText("ЩИТ ЭНЕРГОУЗЛА // ЯРУС -4", 26, 48);
-  const labels = ["ВОЗД", "ВОДА", "ШЛЮЗ", "МЕД", "ЖИЛ", "АРХ"];
-  const heights = [108, 86, 84, 92, 68, 56];
+  const labels = ["СУЗ", "1К", "СКВ", "ТГ-1", "ТГ-2", "АЗ-5"];
+  const heights = [108, 92, 86, 98, 76, 62];
   labels.forEach((lbl, i) => {
     const x = 36 + i * 76;
     ctx.strokeStyle = "rgba(61,255,114,0.4)";
     ctx.lineWidth = 2;
     ctx.strokeRect(x, 70, 44, 124);
-    ctx.fillStyle = i === 0 ? "#ffb62e" : "#3dff72";
+    ctx.fillStyle = i === 5 ? "#ff4c3b" : i === 0 ? "#ffb62e" : "#3dff72";
     ctx.fillRect(x + 6, 190 - heights[i], 32, heights[i]);
     ctx.fillStyle = "#b8f7c7";
     ctx.font = "bold 14px monospace";
@@ -288,7 +288,7 @@ function makeNameplateTexture(isValentine = false, altText = false) {
   return new THREE.CanvasTexture(c);
 }
 
-function makeRoomLabelSprite(code, shortName) {
+function makeRoomLabelSprite(code, shortName, colorHex = 0x3dff72) {
   const c = document.createElement("canvas");
   c.width = 256;
   c.height = 64;
@@ -308,7 +308,7 @@ function makeRoomLabelSprite(code, shortName) {
   tex.minFilter = THREE.LinearFilter;
   const mat = new THREE.SpriteMaterial({
     map: tex,
-    color: 0x3dff72,
+    color: colorHex,
     transparent: true,
     opacity: 0.9,
     depthTest: false
@@ -335,11 +335,7 @@ export class DeskScene3D {
     this.steamParticles = [];
     this.isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
 
-    this.animState = {
-      mugSip: 0,
-      plateHop: 0,
-      lampPull: 0
-    };
+    this.animState = { mugSip: 0, plateHop: 0, lampPull: 0 };
 
     this.baseCamPos = new THREE.Vector3(0, 4.2, 6.25);
     this.baseLookAt = new THREE.Vector3(0, 0.62, -0.05);
@@ -372,7 +368,7 @@ export class DeskScene3D {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = 1.18;
     this.mount.innerHTML = "";
     this.mount.appendChild(this.renderer.domElement);
   }
@@ -498,14 +494,14 @@ export class DeskScene3D {
   }
 
   _buildCabinet() {
-    this.ambientLight = new THREE.AmbientLight(0xdcc9a8, 0.44);
+    this.ambientLight = new THREE.AmbientLight(0xdcc9a8, 0.46);
     this.scene.add(this.ambientLight);
 
-    this.fillLight = new THREE.DirectionalLight(0x9cb4c9, 0.42);
+    this.fillLight = new THREE.DirectionalLight(0x9cb4c9, 0.44);
     this.fillLight.position.set(3.5, 5.2, 4.0);
     this.scene.add(this.fillLight);
 
-    this.lampSpot = new THREE.SpotLight(0xffcf88, 44, 21, Math.PI / 2.6, 0.55, 1.25);
+    this.lampSpot = new THREE.SpotLight(0xffcf88, 46, 21, Math.PI / 2.6, 0.55, 1.25);
     this.lampSpot.position.set(-3.15, 3.2, -0.55);
     this.lampSpot.target.position.set(0.15, 0, 0.45);
     this.lampSpot.castShadow = true;
@@ -518,7 +514,7 @@ export class DeskScene3D {
     this.screenGlow.position.set(-1.35, 1.35, -0.05);
     this.scene.add(this.screenGlow);
 
-    this.reactorGlow = new THREE.PointLight(0x4eff86, 1.6, 3.6, 1.8);
+    this.reactorGlow = new THREE.PointLight(0x4eff86, 1.7, 3.8, 1.8);
     this.reactorGlow.position.set(0.85, 0.9, -0.55);
     this.scene.add(this.reactorGlow);
 
@@ -549,7 +545,7 @@ export class DeskScene3D {
       map: woodTex,
       bumpMap: woodTex,
       bumpScale: 0.015,
-      roughness: 0.68,
+      roughness: 0.66,
       metalness: 0.08
     });
     const deskTop = new THREE.Mesh(new THREE.BoxGeometry(10.0, 0.34, 5.4), woodMat);
@@ -567,15 +563,15 @@ export class DeskScene3D {
 
     const caseMat = new THREE.MeshStandardMaterial({
       color: 0x393c34,
-      roughness: 0.48,
-      metalness: 0.5,
+      roughness: 0.46,
+      metalness: 0.52,
       bumpMap: metalBump,
       bumpScale: 0.012
     });
     const darkMetal = new THREE.MeshStandardMaterial({
       color: 0x181a16,
-      roughness: 0.52,
-      metalness: 0.58,
+      roughness: 0.5,
+      metalness: 0.6,
       bumpMap: metalBump,
       bumpScale: 0.01
     });
@@ -684,7 +680,7 @@ export class DeskScene3D {
     this._registerInteractive(
       termGroup,
       "terminal",
-      "[ЛКМ] ТЕРМИНАЛ ЛРВ-57 — АРХИВ, ФРАКЦИИ, 3D-БУНКЕР И ПОВЕРХНОСТЬ",
+      "[ЛКМ] ТЕРМИНАЛ ЛРВ-57 — АРХИВ, ЖИТЕЛИ, 3D-БУНКЕР И ПОВЕРХНОСТЬ",
       new THREE.Vector3(-1.15, 1.48, 1.9),
       new THREE.Vector3(-1.35, 1.05, -0.85),
       0.02
@@ -736,7 +732,7 @@ export class DeskScene3D {
     this._registerInteractive(
       reactorGroup,
       "reactor",
-      "[ЛКМ] ЩИТ РЕАКТОРА — РАСПРЕДЕЛЕНИЕ ЭНЕРГИИ И ПЕРЕГРУЗ ЯДРА",
+      "[ЛКМ] ЩИТ РЕАКТОРА — 42 ОРГАНА УПРАВЛЕНИЯ, КЛЮЧ И КАРТА ПОВРЕЖДЕНИЙ",
       new THREE.Vector3(0.8, 1.85, 1.5),
       new THREE.Vector3(0.85, 0.55, -1.0),
       0.03
@@ -842,7 +838,7 @@ export class DeskScene3D {
     this._registerInteractive(
       shelterGroup,
       "shelter",
-      "[ЛКМ] ПУЛЬТ УПРАВЛЕНИЯ ГРК-01 — СИМУЛЯТОР И СТРОЙКА БУНКЕРА",
+      "[ЛКМ] ПУЛЬТ УПРАВЛЕНИЯ ГРК-01 — СИМУЛЯТОР, ЖИТЕЛИ И СТРОЙКА НА 3D-КАРТЕ",
       new THREE.Vector3(-2.6, 2.05, 2.4),
       new THREE.Vector3(-3.15, 0.22, 1.0),
       0.05
@@ -1161,9 +1157,9 @@ export class DeskScene3D {
 
   setLamp(isOn) {
     this.lampOn = isOn;
-    this.lampSpot.intensity = isOn ? 44 : 0;
-    this.ambientLight.intensity = isOn ? 0.44 : 0.1;
-    this.fillLight.intensity = isOn ? 0.42 : 0.12;
+    this.lampSpot.intensity = isOn ? 46 : 0;
+    this.ambientLight.intensity = isOn ? 0.46 : 0.1;
+    this.fillLight.intensity = isOn ? 0.44 : 0.12;
     this.lampBulbMat.emissiveIntensity = isOn ? 2.3 : 0.0;
     this.dustPoints.material.opacity = isOn ? 0.34 : 0.08;
   }
@@ -1285,8 +1281,6 @@ export class DeskScene3D {
     }
   }
 }
-
-/* ==================== ИНТЕРЬЕРЫ, ПОВЕРХНОСТЬ И 3D-КАРТА ГРК-01 ==================== */
 
 const SHARED_GEO = {
   head: new THREE.SphereGeometry(0.068, 10, 10),
@@ -1552,12 +1546,12 @@ export class BunkerMap3D {
     this.activeHazards = new Set();
     this.expeditionActive = false;
     this.selectedFloorId = "ALL";
-    this.selectedRoomId = floors[1].rooms[0].id;
+    this.selectedRoomId = (floors[1] || floors[0]).rooms[0].id;
     this.themeHex = THEME_HEX.green;
 
     this.yaw = 0.62;
     this.pitch = 0.42;
-    this.distance = 22.5;
+    this.distance = 24.0;
     this.targetCenter = new THREE.Vector3(0, 1.0, 0);
     this.currentCenter = new THREE.Vector3(0, 1.0, 0);
 
@@ -1571,6 +1565,10 @@ export class BunkerMap3D {
     this.ductMats = [];
     this.animActors = [];
     this.surfaceTrees = [];
+    this.expansionGroup = new THREE.Group();
+    this.expansionSlots = new Map();
+    this.lastSlots = [];
+    this.surfaceSeason = "normal";
     this.raycaster = new THREE.Raycaster();
 
     this._init();
@@ -1590,8 +1588,8 @@ export class BunkerMap3D {
     this.renderer.setSize(w, h);
     this.mount.appendChild(this.renderer.domElement);
 
-    const amb = new THREE.AmbientLight(0xdff5e5, 0.72);
-    const dir = new THREE.DirectionalLight(0xfff1d6, 0.9);
+    const amb = new THREE.AmbientLight(0xdff5e5, 0.74);
+    const dir = new THREE.DirectionalLight(0xfff1d6, 0.92);
     dir.position.set(10, 18, 12);
     this.scene.add(amb, dir);
 
@@ -1606,15 +1604,13 @@ export class BunkerMap3D {
     this.surfaceGroup = new THREE.Group();
     this.surfaceGroup.position.y = 8.4;
 
-    const groundMat = new THREE.MeshStandardMaterial({ color: 0x263123, roughness: 0.95, metalness: 0.05 });
-    const ground = new THREE.Mesh(new THREE.CylinderGeometry(8.6, 9.2, 0.55, 24), groundMat);
+    this.surfaceGroundMat = new THREE.MeshStandardMaterial({ color: 0x263123, roughness: 0.95, metalness: 0.05 });
+    const ground = new THREE.Mesh(new THREE.CylinderGeometry(8.6, 9.2, 0.55, 24), this.surfaceGroundMat);
     ground.position.y = -0.28;
     this.surfaceGroup.add(ground);
 
-    const hill = new THREE.Mesh(
-      new THREE.ConeGeometry(4.4, 2.3, 14),
-      new THREE.MeshStandardMaterial({ color: 0x2c3627, roughness: 0.95 })
-    );
+    this.surfaceHillMat = new THREE.MeshStandardMaterial({ color: 0x2c3627, roughness: 0.95 });
+    const hill = new THREE.Mesh(new THREE.ConeGeometry(4.4, 2.3, 14), this.surfaceHillMat);
     hill.position.set(0, 1.0, -1.7);
     this.surfaceGroup.add(hill);
 
@@ -1695,6 +1691,19 @@ export class BunkerMap3D {
       this.surfaceGroup.add(rock);
     });
 
+    const pCount = 120;
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      pPos[i * 3] = (Math.random() - 0.5) * 14;
+      pPos[i * 3 + 1] = Math.random() * 5.2 + 0.3;
+      pPos[i * 3 + 2] = (Math.random() - 0.5) * 14;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
+    this.weatherMat = new THREE.PointsMaterial({ color: 0xc2c8bc, size: 0.12, transparent: true, opacity: 0.28 });
+    this.weatherPoints = new THREE.Points(pGeo, this.weatherMat);
+    this.surfaceGroup.add(this.weatherPoints);
+
     this.root.add(this.surfaceGroup);
   }
 
@@ -1773,7 +1782,7 @@ export class BunkerMap3D {
         fGroup.add(interior);
         roomActors.forEach((a) => this.animActors.push({ actor: a, roomId: room.id }));
 
-        const { sprite, mat: labelMat } = makeRoomLabelSprite(room.code, room.short);
+        const { sprite, mat: labelMat } = makeRoomLabelSprite(room.code, room.short, this.themeHex);
         sprite.position.set(room.pos[0], room.size[1] * 0.5 + 0.52, room.pos[1]);
         fGroup.add(sprite);
         fGroup.add(mesh);
@@ -1785,7 +1794,165 @@ export class BunkerMap3D {
       this.floorGroups.set(floor.id, { group: fGroup, plateMat });
     });
 
+    this._buildExpansionSlots();
     this.refreshHighlights();
+  }
+
+  _buildExpansionSlots() {
+    this.root.add(this.expansionGroup);
+    const slotDefs = [
+      { id: "slot4", code: "2E", floorId: "L2", fallbackY: 1.2 },
+      { id: "slot1", code: "3E", floorId: "L3", fallbackY: -1.2 },
+      { id: "slot2", code: "4E", floorId: "L4", fallbackY: -3.6 },
+      { id: "slot3", code: "5E", floorId: "L5", fallbackY: -6.0 }
+    ];
+
+    slotDefs.forEach((def) => {
+      const fl = this.floors.find((f) => f.id === def.floorId);
+      const y = fl ? fl.yPos : def.fallbackY;
+      const g = new THREE.Group();
+      g.position.set(7.1, y, 0);
+
+      const bridge = new THREE.Mesh(
+        new THREE.BoxGeometry(1.4, 0.22, 0.9),
+        new THREE.MeshStandardMaterial({ color: 0x38423a, roughness: 0.8 })
+      );
+      bridge.position.set(-1.35, -0.38, 0);
+      g.add(bridge);
+
+      const content = new THREE.Group();
+      g.add(content);
+
+      this.expansionGroup.add(g);
+      this.expansionSlots.set(def.id, { def, group: g, content, sprite: null });
+    });
+  }
+
+  setShelterSlots(slots = []) {
+    if (Array.isArray(slots) && slots.length) this.lastSlots = slots;
+    const activeSlots = this.lastSlots;
+    const bpNames = {
+      aux_gen: "ГЕНЕРАТОР",
+      depot5: "СКЛАД №5",
+      biolab: "БИОЛАБ",
+      quarters: "ЖИЛ. БЛОК"
+    };
+
+    activeSlots.forEach((slot) => {
+      const entry = this.expansionSlots.get(slot.id);
+      if (!entry) return;
+
+      while (entry.content.children.length) entry.content.remove(entry.content.children[0]);
+      if (entry.sprite) {
+        entry.group.remove(entry.sprite);
+        entry.sprite = null;
+      }
+
+      const c = entry.content;
+      const bayGeo = new THREE.BoxGeometry(2.1, 1.0, 2.2);
+
+      if (slot.state === "rubble") {
+        const wire = new THREE.LineSegments(
+          new THREE.EdgesGeometry(bayGeo),
+          new THREE.LineBasicMaterial({ color: 0x6b6052, transparent: true, opacity: 0.45 })
+        );
+        c.add(wire);
+        const rockMat = new THREE.MeshStandardMaterial({ color: 0x4f473d, roughness: 0.95 });
+        for (let i = 0; i < 6; i++) {
+          const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28 + (i % 3) * 0.08, 0), rockMat);
+          rock.position.set((i % 3 - 1) * 0.48, -0.25 + Math.floor(i / 3) * 0.25, (i % 2 ? 1 : -1) * 0.32);
+          c.add(rock);
+        }
+      } else if (slot.state === "empty") {
+        const wire = new THREE.LineSegments(
+          new THREE.EdgesGeometry(bayGeo),
+          new THREE.LineBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.85 })
+        );
+        const pad = new THREE.Mesh(
+          new THREE.BoxGeometry(2.0, 0.08, 2.1),
+          new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.16 })
+        );
+        pad.position.y = -0.46;
+        c.add(wire, pad);
+        const { sprite } = makeRoomLabelSprite(slot.code, "СТРОЙКА", 0xffd166);
+        sprite.position.set(0, 0.95, 0);
+        entry.group.add(sprite);
+        entry.sprite = sprite;
+      } else if (slot.state === "built") {
+        const shell = new THREE.Mesh(
+          bayGeo,
+          new THREE.MeshBasicMaterial({ color: this.themeHex, transparent: true, opacity: 0.16 })
+        );
+        const edges = new THREE.LineSegments(
+          new THREE.EdgesGeometry(bayGeo),
+          new THREE.LineBasicMaterial({ color: this.themeHex, transparent: true, opacity: 0.95 })
+        );
+        c.add(shell, edges);
+
+        if (slot.building === "aux_gen") {
+          const genMat = new THREE.MeshStandardMaterial({ color: 0xffb62e, emissive: 0x8f5900, roughness: 0.4 });
+          [-0.45, 0.45].forEach((gx) => {
+            const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.72, 12), genMat);
+            cyl.position.set(gx, -0.08, 0);
+            c.add(cyl);
+          });
+        } else if (slot.building === "biolab") {
+          const podMat = new THREE.MeshStandardMaterial({ color: 0x4cff84, emissive: 0x1a8f3d, transparent: true, opacity: 0.85 });
+          [-0.5, 0, 0.5].forEach((px) => {
+            const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.7, 10), podMat);
+            pod.position.set(px, -0.08, 0);
+            c.add(pod);
+          });
+        } else if (slot.building === "depot5") {
+          const crateMat = new THREE.MeshStandardMaterial({ color: 0x9c7b4a, roughness: 0.8 });
+          [[-0.45, -0.25, -0.35], [0.35, -0.25, -0.3], [0, -0.25, 0.4], [-0.2, 0.15, -0.3]].forEach(([x, y, z]) => {
+            const box = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.36, 0.52), crateMat);
+            box.position.set(x, y, z);
+            c.add(box);
+          });
+        } else {
+          const bunkMat = new THREE.MeshStandardMaterial({ color: 0xd9c29c, emissive: 0x4d3a1f, roughness: 0.7 });
+          [-0.5, 0.5].forEach((bx) => {
+            const blk = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.56, 1.4), bunkMat);
+            blk.position.set(bx, -0.15, 0);
+            c.add(blk);
+          });
+        }
+
+        const { sprite } = makeRoomLabelSprite(slot.code, bpNames[slot.building] || "МОДУЛЬ", this.themeHex);
+        sprite.position.set(0, 0.98, 0);
+        entry.group.add(sprite);
+        entry.sprite = sprite;
+      }
+    });
+
+    this.refreshHighlights();
+  }
+
+  setSurfaceSeason(seasonId) {
+    this.surfaceSeason = seasonId || "normal";
+    if (!this.surfaceGroundMat) return;
+    if (seasonId === "dust") {
+      this.surfaceGroundMat.color.setHex(0x5c3e24);
+      this.surfaceHillMat.color.setHex(0x634529);
+      this.weatherMat.color.setHex(0xd9934c);
+      this.weatherMat.opacity = 0.62;
+    } else if (seasonId === "frost") {
+      this.surfaceGroundMat.color.setHex(0x3a5161);
+      this.surfaceHillMat.color.setHex(0x4b6273);
+      this.weatherMat.color.setHex(0xe8f6ff);
+      this.weatherMat.opacity = 0.7;
+    } else if (seasonId === "influx") {
+      this.surfaceGroundMat.color.setHex(0x353b29);
+      this.surfaceHillMat.color.setHex(0x3a402e);
+      this.weatherMat.color.setHex(0xc8cfb8);
+      this.weatherMat.opacity = 0.28;
+    } else {
+      this.surfaceGroundMat.color.setHex(0x263123);
+      this.surfaceHillMat.color.setHex(0x2c3627);
+      this.weatherMat.color.setHex(0xc2c8bc);
+      this.weatherMat.opacity = 0.26;
+    }
   }
 
   _bind() {
@@ -1812,7 +1979,7 @@ export class BunkerMap3D {
         const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         if (this.lastPinchDist !== null) {
           const minD = this.inspectMode ? 3.2 : 8.5;
-          this.distance = Math.max(minD, Math.min(32, this.distance + (this.lastPinchDist - dist) * 0.04));
+          this.distance = Math.max(minD, Math.min(34, this.distance + (this.lastPinchDist - dist) * 0.04));
         }
         this.lastPinchDist = dist;
         this.dragMoved = true;
@@ -1861,7 +2028,7 @@ export class BunkerMap3D {
       (e) => {
         e.preventDefault();
         const minD = this.inspectMode ? 3.2 : 8.5;
-        this.distance = Math.max(minD, Math.min(32, this.distance + e.deltaY * 0.012));
+        this.distance = Math.max(minD, Math.min(34, this.distance + e.deltaY * 0.012));
       },
       { passive: false }
     );
@@ -1892,12 +2059,12 @@ export class BunkerMap3D {
 
     this.interiorLight.intensity = 0;
     if (this.selectedFloorId === "ALL") {
-      this.targetCenter.set(0, 1.0, 0);
-      this.distance = 23.5;
+      this.targetCenter.set(0.6, 1.0, 0);
+      this.distance = 24.5;
     } else {
       const fl = this.floors.find((f) => f.id === this.selectedFloorId);
-      this.targetCenter.set(0, fl ? fl.yPos : 0, 0);
-      this.distance = 13.0;
+      this.targetCenter.set(0.4, fl ? fl.yPos : 0, 0);
+      this.distance = 13.8;
     }
   }
 
@@ -1964,7 +2131,8 @@ export class BunkerMap3D {
     this.shaftMat.color.setHex(this.themeHex);
     this.ductMats.forEach((m) => m.color.setHex(this.themeHex));
     this.floorGroups.forEach(({ plateMat }) => plateMat.color.setHex(this.themeHex));
-    this.refreshHighlights();
+    if (this.lastSlots.length) this.setShelterSlots(this.lastSlots);
+    else this.refreshHighlights();
   }
 
   refreshHighlights() {
@@ -1985,6 +2153,12 @@ export class BunkerMap3D {
     });
 
     this.shaftMat.opacity = this.inspectMode || isSurf ? 0.08 : 0.36;
+
+    this.expansionSlots.forEach((entry) => {
+      const matchFloor = this.selectedFloorId === "ALL" || this.selectedFloorId === entry.def.floorId;
+      entry.group.visible = !this.inspectMode && !isSurf && matchFloor;
+      if (entry.sprite) entry.sprite.visible = this.labelsVisible && entry.group.visible;
+    });
 
     this.roomEntries.forEach((entry) => {
       const inFocusFloor = this.selectedFloorId === "ALL" || this.selectedFloorId === entry.floor.id;
@@ -2064,8 +2238,23 @@ export class BunkerMap3D {
       if (this.expeditionMarker && this.expeditionActive) {
         this.expeditionMarker.position.y = 0.35 + Math.sin(t * 0.006) * 0.12;
       }
+      if (this.weatherPoints) {
+        const pos = this.weatherPoints.geometry.attributes.position;
+        const speedY = this.surfaceSeason === "frost" ? 0.022 : this.surfaceSeason === "dust" ? 0.01 : 0.008;
+        const driftX = this.surfaceSeason === "dust" ? 0.045 : 0.006;
+        for (let i = 0; i < pos.count; i++) {
+          let y = pos.getY(i) - speedY;
+          let x = pos.getX(i) + driftX;
+          if (y < 0.15) y = 5.2;
+          if (x > 7) x = -7;
+          pos.setY(i, y);
+          pos.setX(i, x);
+        }
+        pos.needsUpdate = true;
+      }
       this.surfaceTrees.forEach((tr) => {
-        tr.rotation.z = Math.sin(t * 0.0014 + tr.userData.phase) * 0.035;
+        const wind = this.surfaceSeason === "dust" ? 0.08 : 0.035;
+        tr.rotation.z = Math.sin(t * 0.0016 + tr.userData.phase) * wind;
       });
 
       this.animActors.forEach(({ actor, roomId }) => {
