@@ -1,4 +1,25 @@
-import { REACTOR_CONFIG, OVERLOAD_EFFECTS } from "./data.js";
+import * as DATA from "./data.js";
+
+const FALLBACK_CIRCUITS = [
+  { id: "filtration", name: "Фильтрация", sector: "Ярус -4", initial: 20, minSafe: 18, optimal: 22, max: 38 },
+  { id: "water", name: "Скважина -5", sector: "Ярус -5", initial: 18, minSafe: 16, optimal: 20, max: 36 },
+  { id: "security", name: "Шлюз-01", sector: "Ярус 0", initial: 16, minSafe: 14, optimal: 18, max: 34 },
+  { id: "hydroponics", name: "Гидропоника", sector: "Ярус -3", initial: 16, minSafe: 14, optimal: 18, max: 34 },
+  { id: "quarters", name: "Жилой сектор", sector: "Ярус -3", initial: 16, minSafe: 12, optimal: 16, max: 34 },
+  { id: "archive", name: "Архив / Омега", sector: "Ярус -5", initial: 12, minSafe: 8, optimal: 12, max: 32 }
+];
+
+const FALLBACK_OVERLOAD = {
+  filtration: { threshold: 34, fxClass: "fx-dust" },
+  water: { threshold: 32, fxClass: "fx-water" },
+  security: { threshold: 30, fxClass: "fx-alarm" },
+  hydroponics: { threshold: 30, fxClass: "fx-bio" },
+  quarters: { threshold: 30, fxClass: "fx-flicker" },
+  archive: { threshold: 28, fxClass: "fx-glitch" }
+};
+
+const REACTOR_CIRCUITS = DATA.REACTOR_CONFIG?.circuits?.length ? DATA.REACTOR_CONFIG.circuits : FALLBACK_CIRCUITS;
+const OVERLOAD_EFFECTS = DATA.OVERLOAD_EFFECTS || FALLBACK_OVERLOAD;
 
 const DEFAULT_SWITCHES = {
   gcn1a: true, gcn1b: true, gcnRes: false, eccs: false, boron: false, loopIsolate: false,
@@ -85,7 +106,7 @@ export const REALISTIC_SCENARIOS = [
   {
     id: "xenon_pit",
     title: "4. Йодная яма (Xe-135)",
-    desc: "Ядро отравлено ксеноном-135 (72%). Аккуратно выведите нейтронный поток выше 52%, чтобы выжечь Xe-135, и не допустите теплового скачка при очистке зоны.",
+    desc: "Ядро отравлено ксеноном-135 (72%). Выведите нейтронный поток выше 52%, чтобы выжечь Xe-135, и не допустите теплового скачка.",
     maxPower: 100,
     overrides: {},
     init: { rods: [42, 42, 42, 42], flux: 18, coreTemp: 224, pressure: 114, sgLevel: 74, xenon: 72, boronConc: 0, rpm: 2450, switches: { dieselAux: true } }
@@ -93,7 +114,7 @@ export const REALISTIC_SCENARIOS = [
   {
     id: "well_surge",
     title: "5. Гидроудар -5",
-    desc: "Прорыв на артезианской скважине: давление критическое, парогенератор переливается, узел -5 повреждён. Откройте БРУ-А и Дренаж -5, затем отремонтируйте скважину.",
+    desc: "Прорыв на артезианской скважине: давление критическое, парогенератор переливается, узел -5 повреждён. Откройте БРУ-А и Дренаж -5, затем почините скважину.",
     maxPower: 96,
     overrides: { water: { minSafe: 20, optimal: 24 } },
     init: {
@@ -115,7 +136,7 @@ export const REALISTIC_SCENARIOS = [
   {
     id: "rad_leak",
     title: "7. Течь 1-го контура",
-    desc: "Разгерметизация петли теплообменника: падает давление, растёт температура и радиация. Включите САОЗ, изолируйте петлю, удержите давление и почините теплообменник.",
+    desc: "Разгерметизация петли теплообменника: падает давление, растёт температура и радиация. Включите САОЗ, изолируйте петлю и почините теплообменник.",
     maxPower: 92,
     overrides: { hydroponics: { minSafe: 18, optimal: 22 } },
     init: {
@@ -126,7 +147,7 @@ export const REALISTIC_SCENARIOS = [
   {
     id: "blackout_drill",
     title: "8. Пиковый выбег",
-    desc: "Экстремальная нагрузка всех 6 ярусов (лимит 126 ед.) при отключённой части насосов. Запустите резервное охлаждение, обе турбины и удержите ядро в норме.",
+    desc: "Экстремальная нагрузка всех 6 ярусов (лимит 126 ед.) при отключённой части насосов. Запустите резервное охлаждение и обе турбины.",
     maxPower: 126,
     overrides: {
       filtration: { minSafe: 24, optimal: 26 }, water: { minSafe: 20, optimal: 22 },
@@ -146,7 +167,7 @@ const NODE_META = {
   hx: { name: "Парогенератор / Теплообменник", desc: "Связывает 1-й и 2-й контур. Требует уровень воды 30–88%." },
   pumps: { name: "Группа насосов ГЦН", desc: "Прокачивают теплоноситель через ядро. Давление ниже 85 атм вызывает кавитацию." },
   well: { name: "Скважина и фильтры (Ярус -5)", desc: "Артезианская подпитка 2-го контура и водоснабжение комплекса." },
-  turbine: { name: "Турбогенераторы ТГ-1 / ТГ-2", desc: "Выработка питания ГРК-01. Синхронизация сети безопасна при 2700–3300 об/мин." },
+  turbine: { name: "Турбогенераторы ТГ-1 / ТГ-2", desc: "Выработка питания ГРК-01. Синхронизация безопасна при 2700–3300 об/мин." },
   air: { name: "Фильтрация воздуха (Ярус -4)", desc: "Угольные кассеты и турбины вытяжки. Реверс или перегруз забивают шахты пылью." },
   airlock: { name: "Шлюз-01 и периметр (Ярус 0)", desc: "Гидравлика гермоворот и силовые замки КПП." },
   quarters: { name: "Жилой сектор и Медблок", desc: "Свет, отопление и жизнеобеспечение 320 обитателей." },
@@ -183,14 +204,6 @@ export class ReactorConsole {
     this._bindEvents();
   }
 
-  getScenarioCount() {
-    return REALISTIC_SCENARIOS.length;
-  }
-
-  getCompletedCount() {
-    return this.completed.size;
-  }
-
   _pushLog(text, level = "info") {
     const time = new Date().toTimeString().slice(0, 8);
     this.logs.unshift({ time, text, level });
@@ -221,13 +234,13 @@ export class ReactorConsole {
       this.rods = Array.isArray(saved.rods) ? [...saved.rods] : [...(ini.rods || [48, 48, 48, 48])];
     } else {
       this.circuits = {};
-      REACTOR_CONFIG.circuits.forEach((c) => {
+      REACTOR_CIRCUITS.forEach((c) => {
         const ov = scen.overrides[c.id] || {};
         this.circuits[c.id] = ov.minSafe ? Math.max(c.initial, ov.minSafe) : c.initial;
       });
       if (scen.maxPower < 100) {
-        this.circuits.quarters = Math.max(10, this.circuits.quarters - 4);
-        this.circuits.archive = Math.max(6, this.circuits.archive - 4);
+        if (this.circuits.quarters !== undefined) this.circuits.quarters = Math.max(10, this.circuits.quarters - 4);
+        if (this.circuits.archive !== undefined) this.circuits.archive = Math.max(6, this.circuits.archive - 4);
       }
       this.switches = { ...DEFAULT_SWITCHES, ...(ini.switches || {}) };
       this.rods = [...(ini.rods || [48, 48, 48, 48])];
@@ -253,7 +266,7 @@ export class ReactorConsole {
 
   getActiveCircuits() {
     const scen = REALISTIC_SCENARIOS[this.scenarioIdx];
-    return REACTOR_CONFIG.circuits.map((c) => {
+    return REACTOR_CIRCUITS.map((c) => {
       const ov = scen.overrides[c.id] || {};
       return { ...c, minSafe: ov.minSafe ?? c.minSafe, optimal: ov.optimal ?? c.optimal };
     });
@@ -298,7 +311,6 @@ export class ReactorConsole {
 
     if (this.repairCooldown > 0) this.repairCooldown = Math.max(0, this.repairCooldown - dt);
 
-    // Бор и Ксенон-135
     if (s.boron) this.boronConc = clamp(this.boronConc + 7.5 * dt, 0, 100);
     else this.boronConc = clamp(this.boronConc - 2.6 * dt, 0, 100);
 
@@ -306,12 +318,9 @@ export class ReactorConsole {
     const xeBurn = (this.flux / 100) * 3.4;
     this.xenon = clamp(this.xenon + (xeProd - xeBurn) * dt, 0, 95);
 
-    // Нейтронный поток
-    const rawFlux = avgRod * 1.48 - this.xenon * 0.58 - this.boronConc * 0.92;
-    const targetFlux = clamp(rawFlux, 0, 145);
+    const targetFlux = clamp(avgRod * 1.48 - this.xenon * 0.58 - this.boronConc * 0.92, 0, 145);
     this.flux += (targetFlux - this.flux) * 0.22;
 
-    // Уровень парогенератора (2-й контур)
     let sgIn = 0;
     if (s.np2a && s.wellPump) sgIn += 6.2;
     if (s.np2b && s.wellPump) sgIn += 5.4;
@@ -324,7 +333,6 @@ export class ReactorConsole {
     if (s.bypass) sgOut += 2.2;
     this.sgLevel = clamp(this.sgLevel + (sgIn - sgOut) * dt, 0, 100);
 
-    // Теплоотвод 1-го контура
     const pumpEff = this.health.pumps / 100;
     const hxEff = (this.health.hx / 100) * (this.sgLevel < 24 ? 0.35 : 1);
     let cool = 0;
@@ -335,11 +343,9 @@ export class ReactorConsole {
     if (s.loopIsolate) cool *= 0.84;
     cool *= 0.45 + 0.55 * hxEff;
 
-    const heat = this.flux * 4.9 + used * 0.85;
-    const targetTemp = clamp(78 + heat - cool * 0.82, 65, 980);
+    const targetTemp = clamp(78 + this.flux * 4.9 + used * 0.85 - cool * 0.82, 65, 980);
     this.coreTemp += (targetTemp - this.coreTemp) * 0.14;
 
-    // Давление 1-го контура
     let targetPress = 52 + (this.coreTemp - 75) * 0.4;
     if (s.pzrHeat) targetPress += 36;
     if (s.pzrSpray) targetPress -= 38;
@@ -350,7 +356,6 @@ export class ReactorConsole {
     if (this.wellSurge && this.health.well < 85 && !s.drainL5) targetPress += 34;
     this.pressure += (clamp(targetPress, 15, 290) - this.pressure) * 0.16;
 
-    // Обороты турбин и частота сети
     const steamAvail = s.valveOut && this.coreTemp > 210 ? clamp((this.coreTemp - 180) / 145, 0, 1.35) : 0;
     const activeTgs = (s.tg1 ? 1 : 0) + (s.tg2 ? 1 : 0);
     let targetRpm = 0;
@@ -361,13 +366,10 @@ export class ReactorConsole {
     const cap = this.getCapacity();
     this.freqHz = s.gridSync && cap > 0 ? clamp(this.rpm / 60 - Math.max(0, used - cap) * 0.08, 0, 65) : this.rpm / 60;
 
-    // Радиация
     const leakRad = this.primaryLeak && !s.loopIsolate && this.health.hx < 85 ? 2.8 : 0;
     const tempRad = this.coreTemp > 460 ? (this.coreTemp - 460) * 0.08 : 0;
-    const revRad = s.airReverse ? 1.9 : 0;
-    this.radiation = Math.max(0.12, 0.18 + leakRad + tempRad + revRad);
+    this.radiation = Math.max(0.12, 0.18 + leakRad + tempRad + (s.airReverse ? 1.9 : 0));
 
-    // Повреждения узлов
     if (this.coreTemp > 520) this.health.core = clamp(this.health.core - 3.6 * dt, 0, 100);
     if (this.pressure > 200) {
       this.health.pzr = clamp(this.health.pzr - 3.2 * dt, 0, 100);
@@ -383,19 +385,12 @@ export class ReactorConsole {
     }
     if (this.rpm > 3480) this.health.turbine = clamp(this.health.turbine - 4.2 * dt, 0, 100);
 
-    const overMap = [
-      ["filtration", "air"], ["water", "well"], ["security", "airlock"],
-      ["quarters", "quarters"], ["archive", "archive"]
-    ];
-    overMap.forEach(([cid, nid]) => {
+    [["filtration", "air"], ["water", "well"], ["security", "airlock"], ["quarters", "quarters"], ["archive", "archive"]].forEach(([cid, nid]) => {
       const ov = OVERLOAD_EFFECTS[cid];
-      if (ov && this.circuits[cid] >= ov.threshold) {
-        this.health[nid] = clamp(this.health[nid] - 2.5 * dt, 0, 100);
-      }
+      if (ov && this.circuits[cid] >= ov.threshold) this.health[nid] = clamp(this.health[nid] - 2.5 * dt, 0, 100);
     });
     if (s.airReverse) this.health.air = clamp(this.health.air - 3.4 * dt, 0, 100);
 
-    // Обратный отсчёт до аварии (15 сек) с шансом спасти
     const critical = this.coreTemp >= 670 || this.health.core <= 8 || this.pressure >= 245;
     if (critical) {
       if (this.meltdownTimer === null) {
@@ -406,7 +401,7 @@ export class ReactorConsole {
         this.meltdownTimer = Math.max(0, this.meltdownTimer - dt);
         if (this.meltdownTimer <= 0) {
           this.stop();
-          this.onEnding("core", `Аварийный расплав активной зоны: ${Math.round(this.coreTemp)}°C, давление ${Math.round(this.pressure)} атм, целостность ядра ${Math.round(this.health.core)}%.`);
+          this.onEnding("core", `Аварийный расплав активной зоны: ${Math.round(this.coreTemp)}°C, давление ${Math.round(this.pressure)} атм.`);
           return;
         }
       }
@@ -539,16 +534,13 @@ export class ReactorConsole {
         this.keyUnlocked = !this.keyUnlocked;
         this.onSound("switch");
         this._pushLog(
-          this.keyUnlocked
-            ? "КЛЮЧ ПОВЁРНУТ: аппаратные ограничители сняты."
-            : "КЛЮЧ ЗАКРЫТ: блокировка опасных режимов восстановлена.",
+          this.keyUnlocked ? "КЛЮЧ ПОВЁРНУТ: аппаратные ограничители сняты." : "КЛЮЧ ЗАКРЫТ: блокировка восстановлена.",
           this.keyUnlocked ? "warn" : "ok"
         );
         this.render();
       } else if (act === "toggle") {
         const id = btn.dataset.id;
         const nextVal = !this.switches[id];
-
         if (!this.keyUnlocked && DANGEROUS_TOGGLES.has(id)) {
           const blocked = (id === "airReverse" && nextVal) || (id !== "airReverse" && !nextVal);
           if (blocked) {
@@ -557,15 +549,13 @@ export class ReactorConsole {
             return;
           }
         }
-
         if (id === "gridSync" && nextVal && (this.rpm < 2650 || this.rpm > 3350)) {
           this.onSound("alarm");
           this.health.turbine = clamp(this.health.turbine - 14, 0, 100);
           this._pushLog(`Синхронизация сорвана (${Math.round(this.rpm)} об/мин)! Удар по турбине (-14%).`, "crit");
-          this._setFeedback("СБОЙ СИНХРОНИЗАЦИИ: выведите турбины в коридор 2700–3300 об/мин перед включением!", "is-err");
+          this._setFeedback("СБОЙ СИНХРОНИЗАЦИИ: выведите турбины в коридор 2700–3300 об/мин!", "is-err");
           return;
         }
-
         this.switches[id] = nextVal;
         this.onSound("switch");
         this.render();
@@ -582,7 +572,7 @@ export class ReactorConsole {
         if (this.selectedNode === "hx" && this.health.hx >= 85) this.primaryLeak = false;
         if (this.selectedNode === "well" && this.health.well >= 85) this.wellSurge = false;
         this.onSound("confirm");
-        this._pushLog(`Бригада восстановила узел «${NODE_META[this.selectedNode].name}» (+35%).`, "ok");
+        this._pushLog(`Восстановлен узел «${NODE_META[this.selectedNode].name}» (+35%).`, "ok");
         this.render();
       } else if (act === "scram") {
         this.rods = [0, 0, 0, 0];
@@ -605,8 +595,8 @@ export class ReactorConsole {
           this.circuits[c.id] = Math.min(c.optimal, Math.max(c.minSafe, c.initial));
         });
         if (this.getUsedPower() > scen.maxPower) {
-          this.circuits.quarters = Math.max(10, this.circuits.quarters - 4);
-          this.circuits.archive = Math.max(6, this.circuits.archive - 4);
+          if (this.circuits.quarters !== undefined) this.circuits.quarters = Math.max(10, this.circuits.quarters - 4);
+          if (this.circuits.archive !== undefined) this.circuits.archive = Math.max(6, this.circuits.archive - 4);
         }
         this.onSound("confirm");
         this._pushLog("Автоматика выровняла стержни и контуры смены.", "ok");
@@ -636,12 +626,12 @@ export class ReactorConsole {
         }
         if (!this.switches.gridSync || Math.abs(this.freqHz - 50) > 3.5) {
           this.onSound("error");
-          this._setFeedback("ОТКАЗ: сеть не синхронизирована на 50 Гц (проверьте обороты и тумблер СИНХР. 50 Гц).", "is-err");
+          this._setFeedback("ОТКАЗ: сеть не синхронизирована на 50 Гц.", "is-err");
           return;
         }
         if (this.coreTemp < 240 || this.coreTemp > 460) {
           this.onSound("error");
-          this._setFeedback("ОТКАЗ: удержите температуру ядра в рабочем коридоре 240–460°C.", "is-err");
+          this._setFeedback("ОТКАЗ: удержите температуру ядра в коридоре 240–460°C.", "is-err");
           return;
         }
         if (this.getUsedPower() > this.getCapacity()) {
@@ -660,7 +650,7 @@ export class ReactorConsole {
         sessionStorage.setItem("ful_reactor_done_v2", JSON.stringify(Array.from(this.completed)));
         this.onSound("confirm");
         this.onCommit(this.completed.size, REALISTIC_SCENARIOS.length);
-        this._pushLog(`Смена «${scen.title}» принята и сохранена в реестр.`, "ok");
+        this._pushLog(`Смена «${scen.title}» принята и сохранена.`, "ok");
         this._setFeedback(`РЕЖИМ «${scen.title}» УТВЕРЖДЁН И СОХРАНЁН.`, "is-ok");
         this.render();
       }
