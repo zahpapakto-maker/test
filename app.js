@@ -1,33 +1,68 @@
-import {
-  STATE_LORE,
-  BUNKER_FLOORS,
-  CHARTER_CHAPTERS,
-  DISPATCH_METRICS,
-  DISPATCH_CASES,
-  NOTEBOOK_ENTRIES,
-  RADIO_SIGNALS,
-  POPULATION_DATA,
-  BUNKER_SYSTEMS,
-  MINISTRIES,
-  FACTIONS,
-  CLASSIFIED_FILES,
-  HACK_WORD_POOL,
-  SECRET_RADIO_SIGNAL,
-  VALENTINE_NOTE,
-  OVERLOAD_EFFECTS,
-  SURFACE_DOSSIER,
-  OVERLOAD_ENDINGS,
-  DISPATCH_CRISIS_ENDINGS,
-  DISPATCH_COMPROMISES
-} from "./data.js";
-import { CrtShaderOverlay } from "./shaders.js";
-import { DeskScene3D, BunkerMap3D } from "./scene3d.js";
-import { ShelterSimulator } from "./shelter.js";
-import { ReactorConsole, REALISTIC_SCENARIOS } from "./reactor.js";
-import { ResidentRoster, getResidentsByMapRoom, renderPortraitSVG } from "./residents.js";
+const FALLBACK_LORE = {
+  title: "Федеральное Управление Ларвинии",
+  policy: "",
+  history: [],
+  leader: { name: "Андрей Валентайн", rank: "Председатель Госсовета", note: "" },
+  vectors: []
+};
 
-const ALL_RADIO_SIGNALS = [...RADIO_SIGNALS, SECRET_RADIO_SIGNAL];
-const HAZARD_CLASSES = Object.values(OVERLOAD_EFFECTS).map((e) => e.fxClass);
+const FALLBACK_OVERLOAD = {
+  filtration: { threshold: 34, fxClass: "fx-dust" },
+  water: { threshold: 32, fxClass: "fx-water" },
+  security: { threshold: 30, fxClass: "fx-alarm" },
+  hydroponics: { threshold: 30, fxClass: "fx-bio" },
+  quarters: { threshold: 30, fxClass: "fx-flicker" },
+  archive: { threshold: 28, fxClass: "fx-glitch" }
+};
+
+const FALLBACK_SURFACE = {
+  code: "ПОВЕРХНОСТЬ",
+  name: "Внешний периметр ГРК-01",
+  depth: "0 м • поверхность",
+  status: "ШЛЮЗ-01 ГЕРМЕТИЧЕН",
+  owner: "Караул Шлюза-01",
+  clearance: "ДОПУСК «А»",
+  staff: "Пост вышки «Волна-7»",
+  rad: "0.42 мЗв/ч",
+  desc: "Хвойный массив, грунтовая дорога, бетонный портал Шлюза-01 и радиомачта.",
+  log: "Внешние камеры работают штатно."
+};
+
+const FALLBACK_ENDINGS = {
+  core: {
+    tag: "АВАРИЯ // КОД: ЧЕРНОБЫЛЬ-4",
+    title: "РАСПЛАВ АКТИВНОЙ ЗОНЫ",
+    reason: "Реактор ГРК-01 вышел за критические пределы температуры и давления.",
+    stat1: "АКТИВНАЯ ЗОНА: УНИЧТОЖЕНА",
+    stat2: "СТАТУС: ОТКАТ СМЕНЫ"
+  }
+};
+
+const FALLBACK_VALENTINE_NOTE = {
+  id: "valentine",
+  date: "ОСОБЫЙ ДОПУСК",
+  title: "Протокол Первой Салфетки (D4C)",
+  paragraphs: ["Особые полномочия Председателя Госсовета активированы."],
+  stamp: "D4C // ПРЕДСЕДАТЕЛЬ"
+};
+
+const FALLBACK_HACK_WORDS = [
+  "РЕАКТОР", "ПРОТОКО", "ЛАРВИНИ", "БУНКЕРЫ", "ГЕНЕРАТ",
+  "СЕРВЕРА", "КАРАУЛЫ", "ТОННЕЛЬ", "ФИЛЬТРЫ", "КЛАПАНЫ"
+];
+
+const ROOM_TO_DAMAGE_NODES = {
+  reactor_core: ["core", "pzr", "pumps", "hx", "turbine", "air"],
+  deep_well: ["well", "hx"],
+  robot_bay: ["turbine"],
+  hydroponics: ["air"],
+  airlock_main: ["airlock"],
+  radar_shaft: ["airlock"],
+  quarters_north: ["quarters"],
+  medbay: ["quarters"],
+  national_archive: ["archive"],
+  cryo_server: ["archive"]
+};
 
 const BASE_THEMES = [
   { id: "green", label: "ЛЮМИНОФОР: ЗЕЛЁНЫЙ" },
@@ -35,6 +70,49 @@ const BASE_THEMES = [
   { id: "white", label: "ЛЮМИНОФОР: АРХИВ" }
 ];
 const VALENTINE_THEME = { id: "valentine", label: "ЛЮМИНОФОР: D4C" };
+
+const D = {
+  STATE_LORE: FALLBACK_LORE,
+  BUNKER_FLOORS: [],
+  CHARTER_CHAPTERS: [],
+  DISPATCH_METRICS: [],
+  DISPATCH_CASES: [],
+  NOTEBOOK_ENTRIES: [],
+  RADIO_SIGNALS: [],
+  POPULATION_DATA: [],
+  BUNKER_SYSTEMS: [],
+  MINISTRIES: [],
+  FACTIONS: [],
+  CLASSIFIED_FILES: [],
+  HACK_WORD_POOL: FALLBACK_HACK_WORDS,
+  SECRET_RADIO_SIGNAL: null,
+  VALENTINE_NOTE: FALLBACK_VALENTINE_NOTE,
+  OVERLOAD_EFFECTS: FALLBACK_OVERLOAD,
+  SURFACE_DOSSIER: FALLBACK_SURFACE,
+  OVERLOAD_ENDINGS: { ...FALLBACK_ENDINGS },
+  DISPATCH_CRISIS_ENDINGS: {},
+  DISPATCH_COMPROMISES: {},
+  ALL_RADIO_SIGNALS: [],
+  HAZARD_CLASSES: Object.values(FALLBACK_OVERLOAD).map((e) => e.fxClass)
+};
+
+const MOD = {
+  CrtShaderOverlay: null,
+  DeskScene3D: null,
+  BunkerMap3D: null,
+  ShelterSimulator: null,
+  ReactorConsole: null,
+  REALISTIC_SCENARIOS: [],
+  REACTOR_ENDINGS: {},
+  NODE_TO_MAP_TARGET: {},
+  ResidentRoster: null,
+  getResidentsByMapRoom: () => [],
+  renderPortraitSVG: () => ""
+};
+
+const $ = (id) => document.getElementById(id);
+const on = (el, ev, fn) => { if (el) el.addEventListener(ev, fn); };
+const setText = (el, txt) => { if (el) el.textContent = txt; };
 
 const state = {
   agentName: "",
@@ -44,9 +122,9 @@ const state = {
   activeTab: "lore",
   activeFaction: 0,
   activeFloorFilter: "ALL",
-  activeRoomId: (BUNKER_FLOORS[1] || BUNKER_FLOORS[0]).rooms[0].id,
+  activeRoomId: "airlock_main",
   activeCharterIndex: 0,
-  activeNoteId: NOTEBOOK_ENTRIES[0].id,
+  activeNoteId: "note1",
   themeIndex: 0,
   soundEnabled: true,
   ambientEnabled: true,
@@ -69,21 +147,36 @@ const state = {
   dispatchDecided: null,
   dispatchHistory: [],
   hack: {
-    rows: [],
-    words: [],
-    target: "",
-    attempts: 4,
-    locked: false,
-    usedWords: new Set(),
-    usedBrackets: new Set(),
-    logs: []
+    rows: [], words: [], target: "", attempts: 4, locked: false,
+    usedWords: new Set(), usedBrackets: new Set(), logs: []
   }
 };
 
-const $ = (id) => document.getElementById(id);
+function showDiagnosticError(message) {
+  let box = $("sys-diag-box");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "sys-diag-box";
+    box.style.cssText =
+      "position:fixed;left:12px;bottom:12px;z-index:100000;max-width:460px;background:#260b0a;border:1px solid #ff4c3b;color:#ffd4cf;padding:10px 12px;font:11.5px/1.4 monospace;box-shadow:0 8px 24px rgba(0,0,0,0.75);";
+    document.body.appendChild(box);
+  }
+  const line = document.createElement("div");
+  line.textContent = message;
+  box.appendChild(line);
+}
+
+window.addEventListener("error", (e) => {
+  if (e?.message) showDiagnosticError(`JS: ${e.message}`);
+});
+
+window.addEventListener("unhandledrejection", (e) => {
+  const msg = e?.reason?.message || String(e?.reason || "Unknown error");
+  showDiagnosticError(`MOD: ${msg}`);
+});
 
 function isValentineName(name) {
-  return /андрей\s+валентайн|andrey\s+valentine/i.test(name.trim());
+  return /андрей\s+валентайн|andrey\s+valentine/i.test((name || "").trim());
 }
 
 function getAvailableThemes() {
@@ -98,13 +191,11 @@ function getCurrentTheme() {
 function resetDispatchState() {
   state.dispatchIdx = 0;
   state.dispatchMetrics = {};
-  DISPATCH_METRICS.forEach((m) => { state.dispatchMetrics[m.id] = m.initial; });
+  D.DISPATCH_METRICS.forEach((m) => { state.dispatchMetrics[m.id] = m.initial; });
   state.dispatchLastDelta = null;
   state.dispatchDecided = null;
   state.dispatchHistory = [];
 }
-
-resetDispatchState();
 
 class BunkerAudio {
   constructor() {
@@ -151,11 +242,9 @@ class BunkerAudio {
     const ventSrc = ctx.createBufferSource();
     ventSrc.buffer = this.noiseBuffer;
     ventSrc.loop = true;
-
     const ventFilter = ctx.createBiquadFilter();
     ventFilter.type = "lowpass";
     ventFilter.frequency.value = 185;
-
     const ventGain = ctx.createGain();
     ventGain.gain.value = 0.024;
 
@@ -168,10 +257,7 @@ class BunkerAudio {
 
   stopAmbient() {
     if (!this.ambientNodes) return;
-    try {
-      this.ambientNodes.humOsc.stop();
-      this.ambientNodes.ventSrc.stop();
-    } catch (_) {}
+    try { this.ambientNodes.humOsc.stop(); this.ambientNodes.ventSrc.stop(); } catch (_) {}
     this.ambientNodes = null;
   }
 
@@ -190,7 +276,6 @@ class BunkerAudio {
     const droneFilter = ctx.createBiquadFilter();
     droneFilter.type = "lowpass";
     droneFilter.frequency.value = 135;
-
     const droneGain = ctx.createGain();
     droneGain.gain.value = 0.026;
 
@@ -201,7 +286,7 @@ class BunkerAudio {
     droneB.start();
     this.musicNodes = { droneA, droneB };
 
-    const progressions = [
+    const chords = [
       [110.0, 164.81, 220.0, 261.63],
       [98.0, 146.83, 196.0, 233.08],
       [87.31, 130.81, 174.61, 220.0],
@@ -213,7 +298,7 @@ class BunkerAudio {
       const c = this.ensure();
       if (!c) return;
       const now = c.currentTime;
-      const chord = progressions[this.musicStep % progressions.length];
+      const chord = chords[this.musicStep % chords.length];
       this.musicStep += 1;
 
       const filter = c.createBiquadFilter();
@@ -236,23 +321,6 @@ class BunkerAudio {
         osc.start(now);
         osc.stop(now + 5.4);
       });
-
-      if (this.musicStep % 2 === 0) {
-        const ping = c.createOscillator();
-        const pGain = c.createGain();
-        const pFilt = c.createBiquadFilter();
-        pFilt.type = "bandpass";
-        pFilt.frequency.value = 640;
-        pFilt.Q.value = 4;
-        ping.type = "sine";
-        ping.frequency.value = chord[chord.length - 1] * 2;
-        pGain.gain.setValueAtTime(0.0001, now + 1.8);
-        pGain.gain.linearRampToValueAtTime(0.012, now + 1.9);
-        pGain.gain.exponentialRampToValueAtTime(0.0001, now + 3.7);
-        ping.connect(pFilt).connect(pGain).connect(c.destination);
-        ping.start(now + 1.8);
-        ping.stop(now + 3.8);
-      }
     };
 
     triggerPad();
@@ -261,16 +329,10 @@ class BunkerAudio {
 
   stopMusic() {
     if (this.musicNodes) {
-      try {
-        this.musicNodes.droneA.stop();
-        this.musicNodes.droneB.stop();
-      } catch (_) {}
+      try { this.musicNodes.droneA.stop(); this.musicNodes.droneB.stop(); } catch (_) {}
       this.musicNodes = null;
     }
-    if (this.musicTimer) {
-      clearInterval(this.musicTimer);
-      this.musicTimer = null;
-    }
+    if (this.musicTimer) { clearInterval(this.musicTimer); this.musicTimer = null; }
   }
 
   startRadioNoise() {
@@ -281,12 +343,10 @@ class BunkerAudio {
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     src.loop = true;
-
     const filter = ctx.createBiquadFilter();
     filter.type = "bandpass";
     filter.frequency.value = 1150;
     filter.Q.value = 0.85;
-
     const noiseGain = ctx.createGain();
     noiseGain.gain.value = 0.038;
 
@@ -300,32 +360,28 @@ class BunkerAudio {
     src.connect(filter).connect(noiseGain).connect(ctx.destination);
     musicBus.connect(musicFilter).connect(ctx.destination);
     src.start();
-
     this.radioStatic = { src, noiseGain, musicBus };
-    this._startRadioStationLoop();
-  }
 
-  _startRadioStationLoop() {
-    if (this.radioMusicTimer) clearInterval(this.radioMusicTimer);
     const stationScales = {
-      sig1: { wave: "triangle", notes: [110, 110, 130.81, 98, 110, 146.83], tempo: 0.34, bass: 55 },
-      sig2: { wave: "sine", notes: [261.63, 329.63, 392.0, 440.0, 392.0, 329.63], tempo: 0.28, bass: 130.81 },
-      sig3: { wave: "triangle", notes: [146.83, 174.61, 220.0, 174.61, 164.81, 146.83], tempo: 0.42, bass: 73.42 },
-      sig4: { wave: "sine", notes: [196.0, 233.08, 293.66, 349.23, 293.66, 220.0], tempo: 0.48, bass: 98.0 },
-      sig5: { wave: "sine", notes: [293.66, 369.99, 440.0, 493.88, 440.0, 329.63], tempo: 0.32, bass: 146.83 }
+      sig1: { wave: "triangle", notes: [110, 110, 130.81, 98, 110, 146.83], tempo: 0.34 },
+      sig2: { wave: "sine", notes: [261.63, 329.63, 392.0, 440.0, 392.0, 329.63], tempo: 0.28 },
+      sig3: { wave: "triangle", notes: [146.83, 174.61, 220.0, 174.61, 164.81, 146.83], tempo: 0.42 },
+      sig4: { wave: "sine", notes: [196.0, 233.08, 293.66, 349.23, 293.66, 220.0], tempo: 0.48 },
+      sig5: { wave: "sine", notes: [293.66, 369.99, 440.0, 493.88, 440.0, 329.63], tempo: 0.32 }
     };
 
+    if (this.radioMusicTimer) clearInterval(this.radioMusicTimer);
     this.radioMusicTimer = setInterval(() => {
       if (!this.radioStatic || !state.soundEnabled || this.radioStrength < 22) return;
-      const ctx = this.ensure();
-      if (!ctx) return;
+      const c = this.ensure();
+      if (!c) return;
       const pat = stationScales[this.radioActiveSigId] || stationScales.sig1;
-      const now = ctx.currentTime;
+      const now = c.currentTime;
       const note = pat.notes[this.radioMusicStep % pat.notes.length];
       this.radioMusicStep += 1;
 
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
+      const osc = c.createOscillator();
+      const gain = c.createGain();
       osc.type = pat.wave;
       osc.frequency.value = note;
       gain.gain.setValueAtTime(0.0001, now);
@@ -334,19 +390,6 @@ class BunkerAudio {
       osc.connect(gain).connect(this.radioStatic.musicBus);
       osc.start(now);
       osc.stop(now + pat.tempo + 0.03);
-
-      if (this.radioMusicStep % 2 === 1) {
-        const sub = ctx.createOscillator();
-        const sGain = ctx.createGain();
-        sub.type = "sine";
-        sub.frequency.value = pat.bass;
-        sGain.gain.setValueAtTime(0.0001, now);
-        sGain.gain.linearRampToValueAtTime(0.045, now + 0.05);
-        sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
-        sub.connect(sGain).connect(this.radioStatic.musicBus);
-        sub.start(now);
-        sub.stop(now + 0.48);
-      }
     }, 360);
   }
 
@@ -361,14 +404,9 @@ class BunkerAudio {
   }
 
   stopRadioNoise() {
-    if (this.radioMusicTimer) {
-      clearInterval(this.radioMusicTimer);
-      this.radioMusicTimer = null;
-    }
+    if (this.radioMusicTimer) { clearInterval(this.radioMusicTimer); this.radioMusicTimer = null; }
     if (!this.radioStatic) return;
-    try {
-      this.radioStatic.src.stop();
-    } catch (_) {}
+    try { this.radioStatic.src.stop(); } catch (_) {}
     this.radioStatic = null;
   }
 
@@ -377,7 +415,6 @@ class BunkerAudio {
     const ctx = this.ensure();
     if (!ctx) return;
     const now = ctx.currentTime;
-
     const click = ctx.createBufferSource();
     click.buffer = this.noiseBuffer;
     const bp = ctx.createBiquadFilter();
@@ -389,17 +426,6 @@ class BunkerAudio {
     cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.014);
     click.connect(bp).connect(cGain).connect(ctx.destination);
     click.start(now, Math.random() * 1.4, 0.018);
-
-    const thud = ctx.createOscillator();
-    const tGain = ctx.createGain();
-    thud.type = "sine";
-    thud.frequency.setValueAtTime(145, now);
-    thud.frequency.exponentialRampToValueAtTime(70, now + 0.02);
-    tGain.gain.setValueAtTime(vol * 0.45, now);
-    tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.022);
-    thud.connect(tGain).connect(ctx.destination);
-    thud.start(now);
-    thud.stop(now + 0.024);
   }
 
   playSwitch() {
@@ -462,34 +488,14 @@ class BunkerAudio {
     });
   }
 
-  playSip() {
-    if (!state.soundEnabled) return;
-    const ctx = this.ensure();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const clink = ctx.createOscillator();
-    const g = ctx.createGain();
-    clink.type = "sine";
-    clink.frequency.setValueAtTime(980, now + 0.22);
-    clink.frequency.exponentialRampToValueAtTime(760, now + 0.29);
-    g.gain.setValueAtTime(0.0001, now + 0.22);
-    g.gain.linearRampToValueAtTime(0.04, now + 0.23);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.31);
-    clink.connect(g).connect(ctx.destination);
-    clink.start(now + 0.22);
-    clink.stop(now + 0.33);
-  }
-
-  playClack() {
-    this.playRelay(2200, 0.09);
-  }
+  playSip() { this.playRelay(980, 0.06); }
+  playClack() { this.playRelay(2200, 0.09); }
 
   playExplosion() {
     if (!state.soundEnabled) return;
     const ctx = this.ensure();
     if (!ctx) return;
     const now = ctx.currentTime;
-
     const sub = ctx.createOscillator();
     const subGain = ctx.createGain();
     sub.type = "triangle";
@@ -512,21 +518,6 @@ class BunkerAudio {
     nGain.gain.exponentialRampToValueAtTime(0.001, now + 1.55);
     noise.connect(lp).connect(nGain).connect(ctx.destination);
     noise.start(now, 0, 1.6);
-
-    for (let k = 0; k < 12; k++) {
-      const t = now + 0.45 + Math.random() * 1.35;
-      const gSrc = ctx.createBufferSource();
-      gSrc.buffer = this.noiseBuffer;
-      const gBp = ctx.createBiquadFilter();
-      gBp.type = "bandpass";
-      gBp.frequency.value = 2600 + Math.random() * 900;
-      gBp.Q.value = 5;
-      const gGain = ctx.createGain();
-      gGain.gain.setValueAtTime(0.055, t);
-      gGain.gain.exponentialRampToValueAtTime(0.001, t + 0.01);
-      gSrc.connect(gBp).connect(gGain).connect(ctx.destination);
-      gSrc.start(t, Math.random(), 0.014);
-    }
   }
 
   playStamp() {
@@ -534,7 +525,6 @@ class BunkerAudio {
     const ctx = this.ensure();
     if (!ctx) return;
     const now = ctx.currentTime;
-
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "sine";
@@ -545,17 +535,6 @@ class BunkerAudio {
     osc.connect(gain).connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.14);
-
-    const noise = ctx.createBufferSource();
-    noise.buffer = this.noiseBuffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.value = 480;
-    const nGain = ctx.createGain();
-    nGain.gain.setValueAtTime(0.28, now);
-    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
-    noise.connect(filter).connect(nGain).connect(ctx.destination);
-    noise.start(now, Math.random(), 0.07);
   }
 
   playPaper() {
@@ -614,7 +593,7 @@ const dispatchesView = $("dispatches-view");
 const charterView = $("charter-view");
 const notebookView = $("notebook-view");
 const radioView = $("radio-view");
-const ALL_VIEWS = [terminalView, shelterView, reactorView, dispatchesView, charterView, notebookView, radioView];
+const ALL_VIEWS = [terminalView, shelterView, reactorView, dispatchesView, charterView, notebookView, radioView].filter(Boolean);
 
 const userBadge = $("user-badge");
 const termClock = $("term-clock");
@@ -650,7 +629,7 @@ const explosionFlash = $("explosion-flash");
 const explosionCard = $("explosion-card");
 const explosionReason = $("explosion-reason");
 
-const crtShader = new CrtShaderOverlay($("crt-glsl-canvas"));
+let crtShader = { setTheme() {}, start() {}, stop() {} };
 let deskScene = null;
 let bunkerMap3D = null;
 let shelterSim = null;
@@ -658,7 +637,90 @@ let reactorConsole = null;
 let residentRoster = null;
 let shelterSlotsCache = [];
 let shelterSeasonCache = "normal";
+let reactorHealthCache = {
+  core: 100, pzr: 100, hx: 100, pumps: 100, well: 100,
+  turbine: 100, air: 100, airlock: 100, quarters: 100, archive: 100
+};
 let deskToastTimer = null;
+
+async function safeImport(path) {
+  try {
+    return await import(path);
+  } catch (err) {
+    showDiagnosticError(`Не загружен ${path}: ${err?.message || err}`);
+    return null;
+  }
+}
+
+const modulesReady = (async () => {
+  const [dataMod, shadersMod, sceneMod, shelterMod, reactorMod, residentsMod] = await Promise.all([
+    safeImport("./data.js"),
+    safeImport("./shaders.js"),
+    safeImport("./scene3d.js"),
+    safeImport("./shelter.js"),
+    safeImport("./reactor.js"),
+    safeImport("./residents.js")
+  ]);
+
+  if (dataMod) {
+    if (dataMod.STATE_LORE) D.STATE_LORE = dataMod.STATE_LORE;
+    if (dataMod.BUNKER_FLOORS) D.BUNKER_FLOORS = dataMod.BUNKER_FLOORS;
+    if (dataMod.CHARTER_CHAPTERS) D.CHARTER_CHAPTERS = dataMod.CHARTER_CHAPTERS;
+    if (dataMod.DISPATCH_METRICS) D.DISPATCH_METRICS = dataMod.DISPATCH_METRICS;
+    if (dataMod.DISPATCH_CASES) D.DISPATCH_CASES = dataMod.DISPATCH_CASES;
+    if (dataMod.NOTEBOOK_ENTRIES) D.NOTEBOOK_ENTRIES = dataMod.NOTEBOOK_ENTRIES;
+    if (dataMod.RADIO_SIGNALS) D.RADIO_SIGNALS = dataMod.RADIO_SIGNALS;
+    if (dataMod.POPULATION_DATA) D.POPULATION_DATA = dataMod.POPULATION_DATA;
+    if (dataMod.BUNKER_SYSTEMS) D.BUNKER_SYSTEMS = dataMod.BUNKER_SYSTEMS;
+    if (dataMod.MINISTRIES) D.MINISTRIES = dataMod.MINISTRIES;
+    if (dataMod.FACTIONS) D.FACTIONS = dataMod.FACTIONS;
+    if (dataMod.CLASSIFIED_FILES) D.CLASSIFIED_FILES = dataMod.CLASSIFIED_FILES;
+    if (dataMod.HACK_WORD_POOL) D.HACK_WORD_POOL = dataMod.HACK_WORD_POOL;
+    if (dataMod.SECRET_RADIO_SIGNAL) D.SECRET_RADIO_SIGNAL = dataMod.SECRET_RADIO_SIGNAL;
+    if (dataMod.VALENTINE_NOTE) D.VALENTINE_NOTE = dataMod.VALENTINE_NOTE;
+    if (dataMod.OVERLOAD_EFFECTS) D.OVERLOAD_EFFECTS = dataMod.OVERLOAD_EFFECTS;
+    if (dataMod.SURFACE_DOSSIER) D.SURFACE_DOSSIER = dataMod.SURFACE_DOSSIER;
+    if (dataMod.OVERLOAD_ENDINGS) D.OVERLOAD_ENDINGS = { ...D.OVERLOAD_ENDINGS, ...dataMod.OVERLOAD_ENDINGS };
+    if (dataMod.DISPATCH_CRISIS_ENDINGS) D.DISPATCH_CRISIS_ENDINGS = dataMod.DISPATCH_CRISIS_ENDINGS;
+    if (dataMod.DISPATCH_COMPROMISES) D.DISPATCH_COMPROMISES = dataMod.DISPATCH_COMPROMISES;
+  }
+
+  D.ALL_RADIO_SIGNALS = D.SECRET_RADIO_SIGNAL
+    ? [...D.RADIO_SIGNALS, D.SECRET_RADIO_SIGNAL]
+    : [...D.RADIO_SIGNALS];
+  D.HAZARD_CLASSES = Object.values(D.OVERLOAD_EFFECTS).map((e) => e.fxClass).filter(Boolean);
+
+  if (D.BUNKER_FLOORS.length) {
+    state.activeRoomId = (D.BUNKER_FLOORS[1] || D.BUNKER_FLOORS[0])?.rooms?.[0]?.id || state.activeRoomId;
+  }
+  if (D.NOTEBOOK_ENTRIES.length) state.activeNoteId = D.NOTEBOOK_ENTRIES[0].id;
+  resetDispatchState();
+
+  if (shadersMod?.CrtShaderOverlay) {
+    MOD.CrtShaderOverlay = shadersMod.CrtShaderOverlay;
+    try {
+      const crtCanvas = $("crt-glsl-canvas");
+      if (crtCanvas) crtShader = new MOD.CrtShaderOverlay(crtCanvas);
+    } catch (_) {}
+  }
+  if (sceneMod) {
+    MOD.DeskScene3D = sceneMod.DeskScene3D || null;
+    MOD.BunkerMap3D = sceneMod.BunkerMap3D || null;
+  }
+  if (shelterMod) MOD.ShelterSimulator = shelterMod.ShelterSimulator || null;
+  if (reactorMod) {
+    MOD.ReactorConsole = reactorMod.ReactorConsole || null;
+    MOD.REALISTIC_SCENARIOS = reactorMod.REALISTIC_SCENARIOS || [];
+    MOD.REACTOR_ENDINGS = reactorMod.REACTOR_ENDINGS || {};
+    MOD.NODE_TO_MAP_TARGET = reactorMod.NODE_TO_MAP_TARGET || {};
+    D.OVERLOAD_ENDINGS = { ...D.OVERLOAD_ENDINGS, ...MOD.REACTOR_ENDINGS };
+  }
+  if (residentsMod) {
+    MOD.ResidentRoster = residentsMod.ResidentRoster || null;
+    MOD.getResidentsByMapRoom = residentsMod.getResidentsByMapRoom || (() => []);
+    MOD.renderPortraitSVG = residentsMod.renderPortraitSVG || (() => "");
+  }
+})();
 
 function showDeskToast(text) {
   let el = $("desk-toast");
@@ -675,7 +737,10 @@ function showDeskToast(text) {
 }
 
 function setupRolePicker() {
-  if ($("role-picker") || !stampDropzone || !stampDropzone.parentElement) return;
+  if ($("role-picker")) return;
+  const anchor = document.querySelector(".paper-bottom") || stampDropzone;
+  if (!anchor || !anchor.parentElement) return;
+
   const picker = document.createElement("div");
   picker.id = "role-picker";
   picker.className = "role-picker";
@@ -688,7 +753,7 @@ function setupRolePicker() {
       <strong>РАБОТНИК РЕАКТОРА</strong>
       <span>Сюжетная рабочая смена: холодный пуск, пылевая буря, расширение ГРК-01 и ликвидация ЧП.</span>
     </button>`;
-  stampDropzone.parentElement.insertBefore(picker, stampDropzone);
+  anchor.parentElement.insertBefore(picker, anchor);
 
   picker.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-role]");
@@ -707,47 +772,23 @@ function getWorkerShiftObjective() {
   const builtCount = shelterSlotsCache.filter((s) => s.state === "built").length;
 
   if (!doneReactor.has("cold_start")) {
-    return {
-      step: "1/4",
-      text: "СМЕНА РАБОТНИКА: откройте Щит реактора и выполните «1. Холодный пуск» (синхронизация 50 Гц).",
-      action: "reactor",
-      btn: "К РЕАКТОРУ"
-    };
+    return { step: "1/4", text: "СМЕНА РАБОТНИКА: откройте Щит реактора и выполните «1. Холодный пуск» (50 Гц).", action: "reactor", btn: "К РЕАКТОРУ" };
   }
   if (!doneReactor.has("dust_storm")) {
-    return {
-      step: "2/4",
-      text: "СМЕНА РАБОТНИКА: стабилизируйте энергоузел в режиме «3. Пылевая буря».",
-      action: "reactor",
-      btn: "К РЕАКТОРУ"
-    };
+    return { step: "2/4", text: "СМЕНА РАБОТНИКА: стабилизируйте энергоузел в режиме «3. Пылевая буря».", action: "reactor", btn: "К РЕАКТОРУ" };
   }
   if (builtCount < 1) {
-    return {
-      step: "3/4",
-      text: "СМЕНА РАБОТНИКА: в пульте ГРК-01 расчистите завал и постройте 1 модуль (он появится на 3D-карте).",
-      action: "shelter",
-      btn: "В ПУЛЬТ ГРК-01"
-    };
+    return { step: "3/4", text: "СМЕНА РАБОТНИКА: в пульте ГРК-01 расчистите завал и постройте 1 модуль (он появится на 3D-карте).", action: "shelter", btn: "В ПУЛЬТ ГРК-01" };
   }
   if (!doneReactor.has("well_surge") && !doneReactor.has("rad_leak")) {
-    return {
-      step: "4/4",
-      text: "СМЕНА РАБОТНИКА: ликвидируйте аварию «5. Гидроудар -5» или «7. Течь 1-го контура».",
-      action: "reactor",
-      btn: "К АВАРИИ"
-    };
+    return { step: "4/4", text: "СМЕНА РАБОТНИКА: ликвидируйте аварию «5. Гидроудар -5» или «7. Течь 1-го контура».", action: "reactor", btn: "К АВАРИИ" };
   }
-  return {
-    step: "ГОТОВО",
-    text: "СМЕНА РАБОТНИКА РЕАКТОРА ВЫПОЛНЕНА! Все системы ГРК-01 работают в штатном режиме.",
-    done: true
-  };
+  return { step: "ГОТОВО", text: "СМЕНА РАБОТНИКА РЕАКТОРА ВЫПОЛНЕНА! Все системы ГРК-01 работают штатно.", done: true };
 }
 
 function renderWorkerShiftBar() {
   let bar = $("worker-shift-bar");
-  if (state.userRole !== "worker" || deskScreen.classList.contains("hidden")) {
+  if (state.userRole !== "worker" || !deskScreen || deskScreen.classList.contains("hidden")) {
     if (bar) bar.classList.add("hidden");
     return;
   }
@@ -764,7 +805,7 @@ function renderWorkerShiftBar() {
     <strong>[${obj.step}]</strong>
     <span>${obj.text}</span>
     ${obj.action ? `<button type="button" data-shift-go="${obj.action}">${obj.btn}</button>` : ""}`;
-  bar.querySelector("[data-shift-go]")?.addEventListener("click", () => {
+  on(bar.querySelector("[data-shift-go]"), "click", () => {
     audio.playSwitch();
     openView(obj.action);
   });
@@ -776,9 +817,9 @@ function openResidentDossier(npcId, shelterFilter = "ALL") {
   if (residentRoster) residentRoster.focusResident(npcId, shelterFilter);
 }
 
-function openMapRoomFromShelter(roomId, floorId) {
+function openMapRoom(roomId, floorId) {
   state.activeFloorFilter = floorId || "ALL";
-  state.activeRoomId = roomId;
+  state.activeRoomId = roomId || state.activeRoomId;
   state.activeTab = "map";
   openView("terminal");
 }
@@ -795,7 +836,8 @@ function ensureCompromiseButton() {
     btn.className = "decision-stamp stamp-compromise";
     btn.textContent = "КОМПРОМИСС";
     const rejectBtn = $("dispatch-reject-btn");
-    row.insertBefore(btn, rejectBtn);
+    if (rejectBtn) row.insertBefore(btn, rejectBtn);
+    else row.appendChild(btn);
     btn.addEventListener("click", () => decideDispatch("compromise"));
   }
   return btn;
@@ -805,7 +847,7 @@ function applyCurrentTheme() {
   const cur = getCurrentTheme();
   if (cur.id === "green") document.documentElement.removeAttribute("data-theme");
   else document.documentElement.setAttribute("data-theme", cur.id);
-  themeToggle.textContent = cur.label;
+  setText(themeToggle, cur.label);
   crtShader.setTheme(cur.id);
   if (deskScene) deskScene.setPhosphorTheme(cur.id);
   if (bunkerMap3D) bunkerMap3D.setTheme(cur.id);
@@ -813,100 +855,119 @@ function applyCurrentTheme() {
 
 function updateStampVisualForName(rawName) {
   const isVal = isValentineName(rawName);
-  stampImprint.classList.toggle("is-valentine", isVal);
-  $("gate-clearance-label").textContent = isVal
-    ? "ПРОТОКОЛ: ПРЕДСЕДАТЕЛЬ // D4C"
-    : "ДОПУСК «А» / ПРЕЕМСТВЕННОСТЬ";
-  $("stamp-svg-top").textContent = isVal ? "ПРОТОКОЛ ПЕРВОЙ САЛФЕТКИ" : "ФЕДЕРАЛЬНОЕ УПРАВЛЕНИЕ";
-  $("stamp-svg-bot").textContent = isVal ? "★ ПРЕДСЕДАТЕЛЬ ★" : "★ ЛАРВИНИЯ ★";
-  $("stamp-svg-mid1").textContent = isVal ? "D4C" : "ДОПУСК";
-  $("stamp-svg-mid2").textContent = isVal ? "ПОЛНОМОЧИЯ" : "ГРК-01";
+  stampImprint?.classList.toggle("is-valentine", isVal);
+  setText($("gate-clearance-label"), isVal ? "ПРОТОКОЛ: ПРЕДСЕДАТЕЛЬ // D4C" : "ДОПУСК «А» / ПРЕЕМСТВЕННОСТЬ");
+  setText($("stamp-svg-top"), isVal ? "ПРОТОКОЛ ПЕРВОЙ САЛФЕТКИ" : "ФЕДЕРАЛЬНОЕ УПРАВЛЕНИЕ");
+  setText($("stamp-svg-bot"), isVal ? "★ ПРЕДСЕДАТЕЛЬ ★" : "★ ЛАРВИНИЯ ★");
+  setText($("stamp-svg-mid1"), isVal ? "D4C" : "ДОПУСК");
+  setText($("stamp-svg-mid2"), isVal ? "ПОЛНОМОЧИЯ" : "ГРК-01");
 }
 
 function syncHudButtons() {
-  deskMusicBtn.textContent = state.musicEnabled ? "МУЗЫКА: ВКЛ" : "МУЗЫКА: ВЫКЛ";
-  deskLampBtn.textContent = state.lampOn ? "ЛАМПА: ВКЛ" : "ЛАМПА: ВЫКЛ";
-  deskAmbientBtn.textContent = state.ambientEnabled ? "ГУЛ: ВКЛ" : "ГУЛ: ВЫКЛ";
-  deskSoundBtn.textContent = state.soundEnabled ? "ЗВУК: ВКЛ" : "ЗВУК: ВЫКЛ";
-  soundToggle.textContent = state.soundEnabled ? "ДИНАМИК: ВКЛ" : "ДИНАМИК: ВЫКЛ";
+  setText(deskMusicBtn, state.musicEnabled ? "МУЗЫКА: ВКЛ" : "МУЗЫКА: ВЫКЛ");
+  setText(deskLampBtn, state.lampOn ? "ЛАМПА: ВКЛ" : "ЛАМПА: ВЫКЛ");
+  setText(deskAmbientBtn, state.ambientEnabled ? "ГУЛ: ВКЛ" : "ГУЛ: ВЫКЛ");
+  setText(deskSoundBtn, state.soundEnabled ? "ЗВУК: ВКЛ" : "ЗВУК: ВЫКЛ");
+  setText(soundToggle, state.soundEnabled ? "ДИНАМИК: ВКЛ" : "ДИНАМИК: ВЫКЛ");
 }
 
 function updateDeskProgress() {
   const roleTag = state.userRole === "worker" ? "РАБОТНИК" : "НАБЛЮДАТЕЛЬ";
-  deskUserChip.textContent = state.isValentine
-    ? `ПРЕДСЕДАТЕЛЬ: ${state.agentName.toUpperCase()} [D4C]`
-    : `${roleTag}: ${state.agentName.toUpperCase()}`;
-  deskOmegaStatus.textContent = state.classifiedUnlocked ? "ОТКРЫТ" : "ЗАКРЫТ";
-  deskSignalsStatus.textContent = `${state.foundSignals.size}/${ALL_RADIO_SIGNALS.length}`;
+  setText(
+    deskUserChip,
+    state.isValentine
+      ? `ПРЕДСЕДАТЕЛЬ: ${state.agentName.toUpperCase()} [D4C]`
+      : `${roleTag}: ${state.agentName.toUpperCase()}`
+  );
+  setText(deskOmegaStatus, state.classifiedUnlocked ? "ОТКРЫТ" : "ЗАКРЫТ");
+  setText(deskSignalsStatus, `${state.foundSignals.size}/${D.ALL_RADIO_SIGNALS.length}`);
   const doneReactor = JSON.parse(sessionStorage.getItem("ful_reactor_done_v2") || "[]");
-  deskReactorStatus.textContent = `${doneReactor.length}/${REALISTIC_SCENARIOS.length}`;
-  deskDispatchStatus.textContent = `${state.dispatchHistory.length}/${DISPATCH_CASES.length}`;
+  setText(deskReactorStatus, `${doneReactor.length}/${MOD.REALISTIC_SCENARIOS.length || 8}`);
+  setText(deskDispatchStatus, `${state.dispatchHistory.length}/${D.DISPATCH_CASES.length}`);
   if (shelterSim) {
     const sum = shelterSim.getSummary();
-    deskShelterStatus.textContent = `Ц.${sum.cycle} (${sum.avg}%)`;
+    setText(deskShelterStatus, `Ц.${sum.cycle} (${sum.avg}%)`);
   }
 }
 
 function returnStampToDock() {
+  if (!draggableStamp) return;
   draggableStamp.classList.remove("is-dragging", "is-slamming");
   draggableStamp.style.position = "";
   draggableStamp.style.left = "";
   draggableStamp.style.top = "";
-  stampDock.prepend(draggableStamp);
+  draggableStamp.style.zIndex = "";
+  draggableStamp.style.pointerEvents = "";
+  if (stampDock && draggableStamp.parentElement !== stampDock) {
+    stampDock.prepend(draggableStamp);
+  }
 }
 
 function isOverDropzone(x, y) {
+  if (!stampDropzone) return false;
   const rect = stampDropzone.getBoundingClientRect();
-  return x >= rect.left - 22 && x <= rect.right + 22 && y >= rect.top - 22 && y <= rect.bottom + 22;
+  return x >= rect.left - 44 && x <= rect.right + 44 && y >= rect.top - 44 && y <= rect.bottom + 44;
 }
 
 function executeStampSequence(agentName) {
   if (state.isStamped) return;
   state.isStamped = true;
-  nameInput.disabled = true;
+  if (nameInput) nameInput.disabled = true;
   updateStampVisualForName(agentName);
 
-  const rect = stampDropzone.getBoundingClientRect();
-  if (draggableStamp.parentElement !== document.body) {
-    document.body.appendChild(draggableStamp);
+  if (stampDropzone && draggableStamp) {
+    const rect = stampDropzone.getBoundingClientRect();
+    if (draggableStamp.parentElement !== document.body) {
+      document.body.appendChild(draggableStamp);
+    }
     draggableStamp.style.position = "fixed";
+    draggableStamp.style.zIndex = "99999";
+    draggableStamp.style.pointerEvents = "none";
+    draggableStamp.classList.remove("is-dragging");
+    draggableStamp.classList.add("is-slamming");
+    draggableStamp.style.left = `${rect.left + rect.width / 2 - draggableStamp.offsetWidth / 2}px`;
+    draggableStamp.style.top = `${rect.top + rect.height / 2 - draggableStamp.offsetHeight / 2 - 10}px`;
   }
-  draggableStamp.classList.remove("is-dragging");
-  draggableStamp.classList.add("is-slamming");
-  draggableStamp.style.left = `${rect.left + rect.width / 2 - draggableStamp.offsetWidth / 2}px`;
-  draggableStamp.style.top = `${rect.top + rect.height / 2 - draggableStamp.offsetHeight / 2 - 10}px`;
 
   setTimeout(() => {
     audio.playStamp();
-    stampDropzone.classList.remove("is-over");
-    stampDropzone.classList.add("is-stamped");
-    paperSheet.classList.remove("sheet-shake");
-    void paperSheet.offsetWidth;
-    paperSheet.classList.add("sheet-shake");
-    gateStatus.textContent = isValentineName(agentName)
-      ? "ОСОБАЯ ПЕЧАТЬ ПРИНЯТА. ОТКРЫТ ДОСТУП ПРЕДСЕДАТЕЛЯ..."
-      : state.userRole === "worker"
-        ? "СМЕНА РАБОТНИКА РЕАКТОРА ПОДТВЕРЖДЕНА. ВХОД В ГРК-01..."
-        : "ПЕЧАТЬ ПРИНЯТА. ВХОД В КАБИНЕТ УЧЁТА ГРК-01...";
-    gateStatus.className = "gate-status is-ok";
+    stampDropzone?.classList.remove("is-over");
+    stampDropzone?.classList.add("is-stamped");
+    if (paperSheet) {
+      paperSheet.classList.remove("sheet-shake");
+      void paperSheet.offsetWidth;
+      paperSheet.classList.add("sheet-shake");
+    }
+    if (gateStatus) {
+      gateStatus.textContent = isValentineName(agentName)
+        ? "ОСОБАЯ ПЕЧАТЬ ПРИНЯТА. ОТКРЫТ ДОСТУП ПРЕДСЕДАТЕЛЯ..."
+        : state.userRole === "worker"
+          ? "СМЕНА РАБОТНИКА РЕАКТОРА ПОДТВЕРЖДЕНА. ВХОД В ГРК-01..."
+          : "ПЕЧАТЬ ПРИНЯТА. ВХОД В КАБИНЕТ УЧЁТА ГРК-01...";
+      gateStatus.className = "gate-status is-ok";
+    }
     sessionStorage.setItem("ful_agent_name", agentName);
   }, 85);
 
-  setTimeout(returnStampToDock, 440);
-  setTimeout(() => enterDesk(agentName), 860);
+  setTimeout(returnStampToDock, 420);
+  setTimeout(() => enterDesk(agentName), 760);
 }
 
 function validateAndStamp() {
-  const cleanName = nameInput.value.trim();
+  const cleanName = (nameInput?.value || "").trim();
   if (!cleanName) {
     audio.playError();
     returnStampToDock();
-    nameInput.classList.remove("input-error");
-    void nameInput.offsetWidth;
-    nameInput.classList.add("input-error");
-    gateStatus.textContent = "ОТКАЗ: сначала впишите ФИО в бланк, затем ставьте печать.";
-    gateStatus.className = "gate-status is-error";
-    nameInput.focus();
+    if (nameInput) {
+      nameInput.classList.remove("input-error");
+      void nameInput.offsetWidth;
+      nameInput.classList.add("input-error");
+      nameInput.focus();
+    }
+    if (gateStatus) {
+      gateStatus.textContent = "ОТКАЗ: сначала впишите ФИО в бланк, затем ставьте печать.";
+      gateStatus.className = "gate-status is-error";
+    }
     return;
   }
   executeStampSequence(cleanName);
@@ -914,63 +975,92 @@ function validateAndStamp() {
 
 let dragState = null;
 
-draggableStamp.addEventListener("pointerdown", (event) => {
+if (draggableStamp) {
+  draggableStamp.style.touchAction = "none";
+  draggableStamp.style.userSelect = "none";
+  draggableStamp.style.cursor = "grab";
+}
+
+on(draggableStamp, "pointerdown", (event) => {
   if (state.isStamped) return;
   event.preventDefault();
   audio.ensure();
   const rect = draggableStamp.getBoundingClientRect();
-  dragState = { pointerId: event.pointerId, offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top };
+  dragState = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    offsetX: event.clientX - rect.left,
+    offsetY: event.clientY - rect.top
+  };
   document.body.appendChild(draggableStamp);
   draggableStamp.style.position = "fixed";
+  draggableStamp.style.zIndex = "99999";
+  draggableStamp.style.pointerEvents = "none";
   draggableStamp.style.left = `${rect.left}px`;
   draggableStamp.style.top = `${rect.top}px`;
   draggableStamp.classList.add("is-dragging");
-  draggableStamp.setPointerCapture(event.pointerId);
 });
 
-draggableStamp.addEventListener("pointermove", (event) => {
-  if (!dragState || event.pointerId !== dragState.pointerId) return;
+window.addEventListener("pointermove", (event) => {
+  if (!dragState || event.pointerId !== dragState.pointerId || !draggableStamp) return;
   const x = event.clientX - dragState.offsetX;
   const y = event.clientY - dragState.offsetY;
   draggableStamp.style.left = `${x}px`;
   draggableStamp.style.top = `${y}px`;
-  stampDropzone.classList.toggle("is-over", isOverDropzone(x + draggableStamp.offsetWidth / 2, y + draggableStamp.offsetHeight * 0.72));
+  const over =
+    isOverDropzone(event.clientX, event.clientY) ||
+    isOverDropzone(x + draggableStamp.offsetWidth / 2, y + draggableStamp.offsetHeight * 0.72);
+  stampDropzone?.classList.toggle("is-over", over);
 });
 
 function finishDrag(event) {
   if (!dragState || event.pointerId !== dragState.pointerId) return;
+  const moved = Math.hypot(event.clientX - dragState.startX, event.clientY - dragState.startY);
   const rect = draggableStamp.getBoundingClientRect();
-  const dropped = isOverDropzone(rect.left + rect.width / 2, rect.top + rect.height * 0.72);
-  stampDropzone.classList.remove("is-over");
+  const dropped =
+    isOverDropzone(event.clientX, event.clientY) ||
+    isOverDropzone(rect.left + rect.width / 2, rect.top + rect.height * 0.72);
+  stampDropzone?.classList.remove("is-over");
   dragState = null;
-  if (!dropped) {
-    audio.playError();
-    returnStampToDock();
+
+  if (moved < 12 || dropped) {
+    validateAndStamp();
     return;
   }
-  validateAndStamp();
+  audio.playError();
+  returnStampToDock();
 }
 
-draggableStamp.addEventListener("pointerup", finishDrag);
-draggableStamp.addEventListener("pointercancel", finishDrag);
-stampDropzone.addEventListener("click", () => { if (!state.isStamped) validateAndStamp(); });
-draggableStamp.addEventListener("keydown", (e) => {
+window.addEventListener("pointerup", finishDrag);
+window.addEventListener("pointercancel", finishDrag);
+on(stampDropzone, "click", () => { if (!state.isStamped) validateAndStamp(); });
+on(draggableStamp, "keydown", (e) => {
   if (e.key === "Enter" || e.key === " ") {
     e.preventDefault();
     validateAndStamp();
   }
 });
 
-nameInput.addEventListener("input", () => {
+on(nameInput, "input", () => {
   const val = nameInput.value.trim();
-  liveSignature.textContent = val || "\u00A0";
+  setText(liveSignature, val || "\u00A0");
   updateStampVisualForName(val);
   if (val) {
     nameInput.classList.remove("input-error");
-    gateStatus.textContent = isValentineName(val)
-      ? "Обнаружен Председатель Госсовета. Ставьте печать для активации D4C."
-      : "Бланк заполнен. Выберите режим и перетащите печать на «М. П.».";
-    gateStatus.className = "gate-status";
+    if (gateStatus) {
+      gateStatus.textContent = isValentineName(val)
+        ? "Обнаружен Председатель Госсовета. Ставьте печать для активации D4C."
+        : "Бланк заполнен. Перетащите печать на «М. П.» или нажмите на неё.";
+      gateStatus.className = "gate-status";
+    }
+  }
+});
+
+on(nameInput, "keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    validateAndStamp();
   }
 });
 
@@ -982,24 +1072,31 @@ function toggleLamp() {
 }
 
 function showValentineBanner() {
+  if (!valentineToast) return;
   valentineToast.classList.remove("hidden");
   setTimeout(() => valentineToast.classList.add("hidden"), 5200);
 }
 
 function clearOverloadBodyFx() {
-  document.body.classList.remove(...HAZARD_CLASSES);
+  if (D.HAZARD_CLASSES.length) document.body.classList.remove(...D.HAZARD_CLASSES);
   state.activeHazardIds = [];
+  reactorHealthCache = {
+    core: 100, pzr: 100, hx: 100, pumps: 100, well: 100,
+    turbine: 100, air: 100, airlock: 100, quarters: 100, archive: 100
+  };
   if (deskScene) deskScene.setEmergencyMode(false);
   if (bunkerMap3D) {
     bunkerMap3D.setOverloadAlert(false);
     bunkerMap3D.setOverloadHazards([]);
+    bunkerMap3D.setDamageMap(reactorHealthCache);
   }
+  if (shelterSim) shelterSim.setReactorStatus([], reactorHealthCache);
 }
 
 function applyHazardBodyFx(ids) {
-  document.body.classList.remove(...HAZARD_CLASSES);
+  if (D.HAZARD_CLASSES.length) document.body.classList.remove(...D.HAZARD_CLASSES);
   ids.forEach((id) => {
-    const ov = OVERLOAD_EFFECTS[id];
+    const ov = D.OVERLOAD_EFFECTS[id];
     if (ov && ov.fxClass) document.body.classList.add(ov.fxClass);
   });
 }
@@ -1010,35 +1107,38 @@ function triggerReactorEnding(endingKey, customReason = null) {
   audio.stopMusic();
   audio.playExplosion();
 
-  const end = OVERLOAD_ENDINGS[endingKey] || OVERLOAD_ENDINGS.core;
-  const tagEl = explosionCard.querySelector(".exp-tag");
-  const titleEl = explosionCard.querySelector("h2");
-  const stats = explosionCard.querySelectorAll(".exp-stats span");
-  if (tagEl) tagEl.textContent = end.tag;
-  if (titleEl) titleEl.textContent = end.title;
-  explosionReason.textContent = customReason || end.reason;
-  if (stats[0]) stats[0].textContent = end.stat1;
-  if (stats[1]) stats[1].textContent = end.stat2;
+  const end =
+    MOD.REACTOR_ENDINGS[endingKey] ||
+    D.OVERLOAD_ENDINGS[endingKey] ||
+    D.OVERLOAD_ENDINGS.core ||
+    FALLBACK_ENDINGS.core;
 
-  explosionCard.classList.add("hidden");
-  explosionFlash.classList.remove("boom");
-  explosionOverlay.classList.remove("hidden", "is-shaking");
-  void explosionOverlay.offsetWidth;
-  explosionOverlay.classList.add("is-shaking");
-  explosionFlash.classList.add("boom");
+  if (explosionCard && explosionOverlay && explosionFlash) {
+    setText(explosionCard.querySelector(".exp-tag"), end.tag);
+    setText(explosionCard.querySelector("h2"), end.title);
+    setText(explosionReason, customReason || end.reason);
+    const stats = explosionCard.querySelectorAll(".exp-stats span");
+    setText(stats[0], end.stat1);
+    setText(stats[1], end.stat2);
 
-  setTimeout(() => {
-    explosionCard.classList.remove("hidden");
-  }, 1150);
+    explosionCard.classList.add("hidden");
+    explosionFlash.classList.remove("boom");
+    explosionOverlay.classList.remove("hidden", "is-shaking");
+    void explosionOverlay.offsetWidth;
+    explosionOverlay.classList.add("is-shaking");
+    explosionFlash.classList.add("boom");
+
+    setTimeout(() => explosionCard.classList.remove("hidden"), 1150);
+  }
 }
 
-$("explosion-reboot-btn").addEventListener("click", () => {
+on($("explosion-reboot-btn"), "click", () => {
   state.exploded = false;
   audio.playConfirm();
   clearOverloadBodyFx();
-  explosionOverlay.classList.add("hidden");
-  explosionOverlay.classList.remove("is-shaking");
-  explosionFlash.classList.remove("boom");
+  explosionOverlay?.classList.add("hidden");
+  explosionOverlay?.classList.remove("is-shaking");
+  explosionFlash?.classList.remove("boom");
   if (state.musicEnabled && state.soundEnabled) audio.startMusic();
   if (reactorConsole) {
     reactorConsole._loadScenario(reactorConsole.scenarioIdx);
@@ -1046,7 +1146,9 @@ $("explosion-reboot-btn").addEventListener("click", () => {
   }
 });
 
-function enterDesk(agentName) {
+async function enterDesk(agentName) {
+  await modulesReady;
+
   state.agentName = agentName;
   state.isValentine = isValentineName(agentName);
 
@@ -1059,15 +1161,17 @@ function enterDesk(agentName) {
     state.themeIndex = 0;
   }
 
-  userBadge.textContent = state.isValentine
-    ? `ПРЕДСЕДАТЕЛЬ: ${agentName.toUpperCase()} [D4C]`
-    : `СЕССИЯ: ${agentName.toUpperCase()}`;
+  setText(
+    userBadge,
+    state.isValentine ? `ПРЕДСЕДАТЕЛЬ: ${agentName.toUpperCase()} [D4C]` : `СЕССИЯ: ${agentName.toUpperCase()}`
+  );
 
-  gateScreen.classList.add("hidden");
-  deskScreen.classList.remove("hidden");
+  gateScreen?.classList.add("hidden");
+  deskScreen?.classList.remove("hidden");
 
-  if (!shelterSim) {
-    shelterSim = new ShelterSimulator($("shelter-mount"), {
+  const shelterMount = $("shelter-mount");
+  if (!shelterSim && shelterMount && MOD.ShelterSimulator) {
+    shelterSim = new MOD.ShelterSimulator(shelterMount, {
       isValentineMode: state.isValentine,
       onSound(kind) {
         if (kind === "collect" || kind === "upgrade") audio.playConfirm();
@@ -1088,61 +1192,72 @@ function enterDesk(agentName) {
         openResidentDossier(npcId, roomId || "ALL");
       },
       onOpenMapRoom(roomId, floorId) {
-        openMapRoomFromShelter(roomId, floorId);
+        openMapRoom(roomId, floorId);
+      },
+      onOpenReactor() {
+        openView("reactor");
       },
       onUpdateProgress(sum) {
         state.expeditionActive = sum.hasExpedition;
         shelterSeasonCache = sum.seasonId || "normal";
         if (bunkerMap3D) bunkerMap3D.setSurfaceSeason(shelterSeasonCache);
-        deskShelterStatus.textContent = `Ц.${sum.cycle} (${sum.avg}%)`;
+        setText(deskShelterStatus, `Ц.${sum.cycle} (${sum.avg}%)`);
       }
     });
     const sum = shelterSim.getSummary();
     state.expeditionActive = sum.hasExpedition;
     shelterSeasonCache = sum.seasonId || "normal";
     shelterSlotsCache = shelterSim.getSlots();
-  } else {
+    shelterSim.setReactorStatus(state.activeHazardIds, reactorHealthCache);
+  } else if (shelterSim) {
     shelterSim.setValentineMode(state.isValentine);
     shelterSlotsCache = shelterSim.getSlots();
+    shelterSim.setReactorStatus(state.activeHazardIds, reactorHealthCache);
   }
 
-  if (!deskScene) {
-    deskScene = new DeskScene3D(desk3dMount, {
-      onHover(text, isTarget) {
-        deskHoverPrompt.textContent = text;
-        deskHoverPrompt.classList.toggle("is-target", isTarget);
-      },
-      onToggleLamp: toggleLamp,
-      onDeskProp(prop) {
-        if (prop === "mug") {
-          audio.playSip();
-          showDeskToast("КОФЕЙНЫЙ ПЕРЕРЫВ // КОНЦЕНТРАЦИЯ НА СМЕНЕ ВОССТАНОВЛЕНА");
-        } else if (prop === "plate") {
-          audio.playClack();
-          const hazards = state.activeHazardIds.length;
-          const sum = shelterSim ? shelterSim.getSummary() : { cycle: 1, avg: 78 };
-          showDeskToast(
-            hazards > 0
-              ? `СВОДКА ГРК-01: АКТИВНЫХ АВАРИЙ РЕАКТОРА — ${hazards} // ЦИКЛ ${sum.cycle}`
-              : `СВОДКА ГРК-01: ШЛЮЗ ГЕРМЕТИЧЕН // СТАБИЛЬНОСТЬ ${sum.avg}% // ЦИКЛ ${sum.cycle}`
-          );
+  if (!deskScene && desk3dMount && MOD.DeskScene3D) {
+    try {
+      deskScene = new MOD.DeskScene3D(desk3dMount, {
+        onHover(text, isTarget) {
+          setText(deskHoverPrompt, text);
+          deskHoverPrompt?.classList.toggle("is-target", isTarget);
+        },
+        onToggleLamp: toggleLamp,
+        onDeskProp(prop) {
+          if (prop === "mug") {
+            audio.playSip();
+            showDeskToast("КОФЕЙНЫЙ ПЕРЕРЫВ // КОНЦЕНТРАЦИЯ НА СМЕНЕ ВОССТАНОВЛЕНА");
+          } else if (prop === "plate") {
+            audio.playClack();
+            const hazards = state.activeHazardIds.length;
+            const sum = shelterSim ? shelterSim.getSummary() : { cycle: 1, avg: 78 };
+            showDeskToast(
+              hazards > 0
+                ? `СВОДКА ГРК-01: АКТИВНЫХ АВАРИЙ РЕАКТОРА — ${hazards} // ЦИКЛ ${sum.cycle}`
+                : `СВОДКА ГРК-01: ШЛЮЗ ГЕРМЕТИЧЕН // СТАБИЛЬНОСТЬ ${sum.avg}% // ЦИКЛ ${sum.cycle}`
+            );
+          }
+        },
+        onSelect(action) {
+          if (action === "terminal") openTerminalWithBoot();
+          else openView(action);
         }
-      },
-      onSelect(action) {
-        if (action === "terminal") openTerminalWithBoot();
-        else openView(action);
-      }
-    });
+      });
+    } catch (err) {
+      showDiagnosticError(`3D-стол: ${err?.message || err}`);
+    }
   }
 
-  deskScene.setValentineMode(state.isValentine);
-  deskScene.setLamp(state.lampOn);
+  if (deskScene) {
+    deskScene.setValentineMode(state.isValentine);
+    deskScene.setLamp(state.lampOn);
+    deskScene.resetCamera();
+    deskScene.start();
+  }
   applyCurrentTheme();
   updateDeskProgress();
   renderWorkerShiftBar();
   syncHudButtons();
-  deskScene.resetCamera();
-  deskScene.start();
   audio.startAmbient();
 }
 
@@ -1171,7 +1286,7 @@ function closeAllViews() {
 }
 
 function openTerminalWithBoot() {
-  if (state.bootedOnce) {
+  if (state.bootedOnce || !bootOverlay || !bootLog) {
     openView("terminal");
     return;
   }
@@ -1181,7 +1296,7 @@ function openTerminalWithBoot() {
 
   const lines = [
     "LARVINIA-OS v4.6 // ЗАПУСК ТЕРМИНАЛА ЛРВ-57",
-    "ИНИЦИАЛИЗАЦИЯ GLSL КИНЕСКОПА .................. [OK]",
+    "ИНИЦИАЛИЗАЦИЯ КИНЕСКОПА ....................... [OK]",
     state.isValentine
       ? `ОСОБЫЙ ДОПУСК: ${state.agentName.toUpperCase()} // ПРОТОКОЛ D4C`
       : `ПОЛЬЗОВАТЕЛЬ: ${state.agentName.toUpperCase()}`,
@@ -1215,7 +1330,7 @@ function openView(name) {
   ALL_VIEWS.forEach((v) => v.classList.add("hidden"));
   state.activeView = name;
 
-  if (name === "terminal") {
+  if (name === "terminal" && terminalView) {
     audio.playSwitch();
     renderLoreTab();
     renderFactionNav();
@@ -1228,68 +1343,91 @@ function openView(name) {
     crtShader.setTheme(getCurrentTheme().id);
     crtShader.start();
     if (state.activeTab === "map") activateBunkerMap3D();
-  } else if (name === "shelter") {
+  } else if (name === "shelter" && shelterView) {
     audio.playSwitch();
     shelterView.classList.remove("hidden");
     if (shelterSim) {
       shelterSim.setValentineMode(state.isValentine);
+      shelterSim.setReactorStatus(state.activeHazardIds, reactorHealthCache);
       shelterSim.start();
     }
-  } else if (name === "reactor") {
+  } else if (name === "reactor" && reactorView) {
     audio.playSwitch();
     reactorView.classList.remove("hidden");
-    const hw = reactorView.querySelector(".reactor-hardware");
+    const hw = reactorView.querySelector(".reactor-hardware") || reactorView;
     if (!reactorConsole && hw) {
       hw.innerHTML = `
         <div class="radio-top-strip">
-          <span>ЩИТ ЭНЕРГОУЗЛА ГРК-01 // 42 ОРГАНА УПРАВЛЕНИЯ И КАРТА ПОВРЕЖДЕНИЙ</span>
-          <button type="button" class="hw-btn hw-btn-back" data-close-view>НАЗАД НА СТОЛ</button>
+          <span>ЩИТ ЭНЕРГОУЗЛА ГРК-01 // 43 ОРГАНА УПРАВЛЕНИЯ И КАРТА ПОВРЕЖДЕНИЙ</span>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button type="button" class="hw-btn" id="rc-jump-3d-btn">ПОВРЕЖДЕНИЯ НА 3D-КАРТЕ</button>
+            <button type="button" class="hw-btn hw-btn-back" data-close-view>НАЗАД НА СТОЛ</button>
+          </div>
         </div>
         <div id="rc-mount"></div>`;
-      hw.querySelector("[data-close-view]")?.addEventListener("click", () => {
+      on(hw.querySelector("[data-close-view]"), "click", () => {
         audio.playRelay(1300, 0.08);
         closeAllViews();
       });
-      reactorConsole = new ReactorConsole(hw.querySelector("#rc-mount"), {
-        onSound(kind) {
-          if (kind === "confirm") audio.playConfirm();
-          else if (kind === "alarm") audio.playAlarm();
-          else if (kind === "error") audio.playError();
-          else audio.playSwitch();
-        },
-        onHazardsChange(ids, alertOn) {
-          state.activeHazardIds = ids;
-          applyHazardBodyFx(ids);
-          if (deskScene) deskScene.setEmergencyMode(alertOn);
-          if (bunkerMap3D) {
-            bunkerMap3D.setOverloadAlert(alertOn);
-            bunkerMap3D.setOverloadHazards(ids);
-          }
-        },
-        onEnding(endingKey, reason) {
-          triggerReactorEnding(endingKey, reason);
-        },
-        onCommit(doneCount, totalCount) {
-          deskReactorStatus.textContent = `${doneCount}/${totalCount}`;
-          renderWorkerShiftBar();
-        }
+      on(hw.querySelector("#rc-jump-3d-btn"), "click", () => {
+        audio.playSwitch();
+        openMapRoom("reactor_core", "ALL");
       });
+
+      const rcMount = hw.querySelector("#rc-mount");
+      if (MOD.ReactorConsole && rcMount) {
+        reactorConsole = new MOD.ReactorConsole(rcMount, {
+          onSound(kind) {
+            if (kind === "confirm") audio.playConfirm();
+            else if (kind === "alarm") audio.playAlarm();
+            else if (kind === "error") audio.playError();
+            else audio.playSwitch();
+          },
+          onHazardsChange(ids, alertOn) {
+            state.activeHazardIds = ids;
+            applyHazardBodyFx(ids);
+            if (deskScene) deskScene.setEmergencyMode(alertOn);
+            if (bunkerMap3D) {
+              bunkerMap3D.setOverloadAlert(alertOn);
+              bunkerMap3D.setOverloadHazards(ids);
+            }
+            if (shelterSim) shelterSim.setReactorStatus(ids, reactorHealthCache);
+          },
+          onDamageChange(healthMap) {
+            reactorHealthCache = { ...healthMap };
+            if (bunkerMap3D) bunkerMap3D.setDamageMap(reactorHealthCache);
+            if (shelterSim) shelterSim.setReactorStatus(state.activeHazardIds, reactorHealthCache);
+          },
+          onOpenMapNode(nodeId) {
+            const target = MOD.NODE_TO_MAP_TARGET[nodeId] || { floorId: "L4", roomId: "reactor_core" };
+            openMapRoom(target.roomId, target.floorId);
+          },
+          onEnding(endingKey, reason) {
+            triggerReactorEnding(endingKey, reason);
+          },
+          onCommit(doneCount, totalCount) {
+            setText(deskReactorStatus, `${doneCount}/${totalCount}`);
+            renderWorkerShiftBar();
+          }
+        });
+        reactorHealthCache = reactorConsole.getHealthSnapshot();
+      }
     }
     reactorConsole?.start();
-  } else if (name === "dispatches") {
+  } else if (name === "dispatches" && dispatchesView) {
     audio.playPaper();
     ensureCompromiseButton();
     renderDispatchesView();
     dispatchesView.classList.remove("hidden");
-  } else if (name === "charter") {
+  } else if (name === "charter" && charterView) {
     audio.playPaper();
     renderCharter();
     charterView.classList.remove("hidden");
-  } else if (name === "notebook") {
+  } else if (name === "notebook" && notebookView) {
     audio.playPaper();
     renderNotebook();
     notebookView.classList.remove("hidden");
-  } else if (name === "radio") {
+  } else if (name === "radio" && radioView) {
     audio.playSwitch();
     renderRadioLog();
     const closest = getClosestSignal(state.radioFreq, state.radioMod);
@@ -1319,9 +1457,9 @@ document.querySelectorAll("[data-close-view]").forEach((btn) => {
 
 function getCompromiseChoice(item) {
   const delta = {};
-  DISPATCH_METRICS.forEach((m) => {
-    const a = item.approve.delta[m.id] || 0;
-    const r = item.reject.delta[m.id] || 0;
+  D.DISPATCH_METRICS.forEach((m) => {
+    const a = item.approve?.delta?.[m.id] || 0;
+    const r = item.reject?.delta?.[m.id] || 0;
     const val = Math.round((a + r) * 0.45);
     if (val !== 0) delta[m.id] = val;
   });
@@ -1331,7 +1469,7 @@ function getCompromiseChoice(item) {
   }
   return {
     delta,
-    text: DISPATCH_COMPROMISES[item.code] || "Принято компромиссное распоряжение с ограниченным выделением ресурсов."
+    text: D.DISPATCH_COMPROMISES[item.code] || "Принято компромиссное распоряжение с ограниченным выделением ресурсов."
   };
 }
 
@@ -1343,11 +1481,12 @@ function renderDispatchesView() {
   const rejectBtn = $("dispatch-reject-btn");
   const nextBtn = $("dispatch-next-btn");
   const histEl = $("dispatch-history-list");
+  if (!metricsBar || !cardArea) return;
 
-  $("dispatch-counter").textContent = `${Math.min(state.dispatchHistory.length, DISPATCH_CASES.length)}/${DISPATCH_CASES.length}`;
+  setText($("dispatch-counter"), `${Math.min(state.dispatchHistory.length, D.DISPATCH_CASES.length)}/${D.DISPATCH_CASES.length}`);
 
-  metricsBar.innerHTML = DISPATCH_METRICS.map((m) => {
-    const val = state.dispatchMetrics[m.id];
+  metricsBar.innerHTML = D.DISPATCH_METRICS.map((m) => {
+    const val = state.dispatchMetrics[m.id] ?? m.initial;
     const delta = state.dispatchLastDelta ? state.dispatchLastDelta[m.id] || 0 : 0;
     const deltaHtml = delta !== 0 ? `<span class="metric-delta ${delta > 0 ? "pos" : "neg"}">${delta > 0 ? "+" : ""}${delta}</span>` : "";
     const fillCls = val <= 25 ? "is-low" : val >= 75 ? "is-high" : "";
@@ -1359,24 +1498,17 @@ function renderDispatchesView() {
   }).join("");
 
   const collapsed = Object.entries(state.dispatchMetrics).find(([, v]) => v <= 0);
-  if (collapsed || state.dispatchIdx >= DISPATCH_CASES.length) {
-    approveBtn.disabled = true;
-    rejectBtn.disabled = true;
+  if (collapsed || state.dispatchIdx >= D.DISPATCH_CASES.length) {
+    if (approveBtn) approveBtn.disabled = true;
+    if (rejectBtn) rejectBtn.disabled = true;
     if (compBtn) compBtn.disabled = true;
-    nextBtn.classList.add("hidden");
+    nextBtn?.classList.add("hidden");
 
-    const avg = Math.round(Object.values(state.dispatchMetrics).reduce((a, b) => a + b, 0) / DISPATCH_METRICS.length);
-    const crisis = collapsed ? DISPATCH_CRISIS_ENDINGS[collapsed[0]] : null;
-    const finalTitle = crisis
-      ? crisis.title
-      : avg >= 68
-        ? "Устойчивый курс ГРК-01"
-        : avg >= 45
-          ? "Напряжённое равновесие ведомств"
-          : "Хрупкая стабильность на грани срыва";
-    const finalBody = crisis
-      ? crisis.body
-      : `Все входящие запросы закрыты. Средний индекс устойчивости комплекса: ${avg}/100. Протокол передан Председателю Андрею Валентайну.`;
+    const vals = Object.values(state.dispatchMetrics);
+    const avg = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
+    const crisis = collapsed ? D.DISPATCH_CRISIS_ENDINGS[collapsed[0]] : null;
+    const finalTitle = crisis ? crisis.title : avg >= 68 ? "Устойчивый курс ГРК-01" : avg >= 45 ? "Напряжённое равновесие ведомств" : "Хрупкая стабильность на грани срыва";
+    const finalBody = crisis ? crisis.body : `Все входящие запросы закрыты. Средний индекс устойчивости комплекса: ${avg}/100.`;
 
     cardArea.innerHTML = `
       <div class="dispatch-sheet">
@@ -1389,100 +1521,104 @@ function renderDispatchesView() {
         <div class="dispatch-foot"><span>РЕШЕНИЙ: ${state.dispatchHistory.length}</span><span>ГРК-01</span></div>
       </div>`;
   } else {
-    const item = DISPATCH_CASES[state.dispatchIdx];
+    const item = D.DISPATCH_CASES[state.dispatchIdx];
     const stampMap = {
       approve: { cls: "is-approve", label: "ОДОБРЕНО" },
       compromise: { cls: "is-compromise", label: "КОМПРОМИСС" },
       reject: { cls: "is-reject", label: "ОТКЛОНЕНО" }
     };
     const st = state.dispatchDecided ? stampMap[state.dispatchDecided] : null;
-    const stampHtml = st ? `<div class="dispatch-stamp-mark ${st.cls}">${st.label}</div>` : "";
-
     cardArea.innerHTML = `
       <div class="dispatch-sheet">
         <div class="dispatch-sheet-meta">
-          <span>${item.code} // № ${state.dispatchIdx + 1} ИЗ ${DISPATCH_CASES.length}</span>
+          <span>${item.code} // № ${state.dispatchIdx + 1} ИЗ ${D.DISPATCH_CASES.length}</span>
           <span class="dispatch-urgency ${item.urgency === "СРОЧНО" ? "is-urgent" : ""}">${item.urgency}</span>
         </div>
         <div class="dispatch-from">ОТ: ${item.from}</div>
         <div class="dispatch-title">${item.title}</div>
         <div class="dispatch-body">${item.body}</div>
         <div class="dispatch-foot"><span>АДРЕСАТ: ГОССОВЕТ / А. ВАЛЕНТАЙН</span><span>ТРЕБУЕТСЯ ВИЗА</span></div>
-        ${stampHtml}
+        ${st ? `<div class="dispatch-stamp-mark ${st.cls}">${st.label}</div>` : ""}
       </div>`;
-    approveBtn.disabled = Boolean(state.dispatchDecided);
-    rejectBtn.disabled = Boolean(state.dispatchDecided);
+    if (approveBtn) approveBtn.disabled = Boolean(state.dispatchDecided);
+    if (rejectBtn) rejectBtn.disabled = Boolean(state.dispatchDecided);
     if (compBtn) compBtn.disabled = Boolean(state.dispatchDecided);
-    nextBtn.classList.toggle("hidden", !state.dispatchDecided);
+    nextBtn?.classList.toggle("hidden", !state.dispatchDecided);
   }
 
-  const labelByType = { approve: "ОДОБРЕНО", compromise: "КОМПРОМИСС", reject: "ОТКЛОНЕНО" };
-  histEl.innerHTML = state.dispatchHistory.length === 0
-    ? `<div style="color:#8f826a;">Пока нет принятых решений.</div>`
-    : state.dispatchHistory
-        .map((h) => `<div class="dispatch-hist-item is-${h.type}"><strong>${h.code}</strong> — ${labelByType[h.type]}<br>${h.title}</div>`)
-        .join("");
+  if (histEl) {
+    const labelByType = { approve: "ОДОБРЕНО", compromise: "КОМПРОМИСС", reject: "ОТКЛОНЕНО" };
+    histEl.innerHTML = state.dispatchHistory.length === 0
+      ? `<div style="color:#8f826a;">Пока нет принятых решений.</div>`
+      : state.dispatchHistory.map((h) => `<div class="dispatch-hist-item is-${h.type}"><strong>${h.code}</strong> — ${labelByType[h.type]}<br>${h.title}</div>`).join("");
+  }
 }
 
 function decideDispatch(type) {
-  if (state.dispatchDecided || state.dispatchIdx >= DISPATCH_CASES.length) return;
-  const item = DISPATCH_CASES[state.dispatchIdx];
-  const choice =
-    type === "approve"
-      ? item.approve
-      : type === "reject"
-        ? item.reject
-        : getCompromiseChoice(item);
+  if (state.dispatchDecided || state.dispatchIdx >= D.DISPATCH_CASES.length) return;
+  const item = D.DISPATCH_CASES[state.dispatchIdx];
+  const choice = type === "approve" ? item.approve : type === "reject" ? item.reject : getCompromiseChoice(item);
 
   audio.playStamp();
   state.dispatchDecided = type;
   state.dispatchLastDelta = choice.delta;
   Object.entries(choice.delta).forEach(([k, d]) => {
-    state.dispatchMetrics[k] = Math.max(0, Math.min(100, state.dispatchMetrics[k] + d));
+    if (state.dispatchMetrics[k] !== undefined) {
+      state.dispatchMetrics[k] = Math.max(0, Math.min(100, state.dispatchMetrics[k] + d));
+    }
   });
   state.dispatchHistory.unshift({ code: item.code, title: item.title, type });
-  $("dispatch-outcome-box").textContent = choice.text;
+  setText($("dispatch-outcome-box"), choice.text);
   updateDeskProgress();
   renderDispatchesView();
 }
 
-$("dispatch-approve-btn").addEventListener("click", () => decideDispatch("approve"));
-$("dispatch-reject-btn").addEventListener("click", () => decideDispatch("reject"));
-$("dispatch-next-btn").addEventListener("click", () => {
+on($("dispatch-approve-btn"), "click", () => decideDispatch("approve"));
+on($("dispatch-reject-btn"), "click", () => decideDispatch("reject"));
+on($("dispatch-next-btn"), "click", () => {
   audio.playPaper();
   state.dispatchIdx += 1;
   state.dispatchDecided = null;
   state.dispatchLastDelta = null;
-  $("dispatch-outcome-box").textContent = "Изучите запрос ведомства и поставьте визу. Каждое решение меняет баланс комплекса.";
+  setText($("dispatch-outcome-box"), "Изучите запрос ведомства и поставьте визу.");
   renderDispatchesView();
 });
-$("dispatch-reset-btn").addEventListener("click", () => {
+on($("dispatch-reset-btn"), "click", () => {
   audio.playPaper();
   resetDispatchState();
-  $("dispatch-outcome-box").textContent = "Изучите запрос ведомства и поставьте визу. Каждое решение меняет баланс комплекса.";
+  setText($("dispatch-outcome-box"), "Изучите запрос ведомства и поставьте визу.");
   updateDeskProgress();
   renderDispatchesView();
 });
 
 function findRoomById(roomId) {
-  for (const floor of BUNKER_FLOORS) {
+  for (const floor of D.BUNKER_FLOORS) {
     const room = floor.rooms.find((r) => r.id === roomId);
     if (room) return { floor, room };
   }
-  return { floor: BUNKER_FLOORS[0], room: BUNKER_FLOORS[0].rooms[0] };
+  const fl = D.BUNKER_FLOORS[0] || { id: "L0", label: "Ярус 0", depth: "0 м", rooms: [] };
+  return { floor: fl, room: fl.rooms[0] || { id: "airlock_main", code: "0A", name: "Шлюз-01", short: "Шлюз", status: "", owner: "", clearance: "", staff: "", rad: "", desc: "", log: "" } };
+}
+
+function getRoomIntegrity(roomId) {
+  const nodes = ROOM_TO_DAMAGE_NODES[roomId];
+  if (!nodes || !nodes.length) return 100;
+  return Math.round(Math.min(...nodes.map((nid) => reactorHealthCache[nid] ?? 100)));
 }
 
 function syncInspectButton() {
-  const on = Boolean(bunkerMap3D && bunkerMap3D.inspectMode);
-  mapInspectBtn.classList.toggle("active", on);
-  mapInspectBtn.textContent = on ? "ОСМОТР ВНУТРИ: ВКЛ" : "ОСМОТР ВНУТРИ: ВЫКЛ";
+  if (!mapInspectBtn) return;
+  const onFlag = Boolean(bunkerMap3D && bunkerMap3D.inspectMode);
+  mapInspectBtn.classList.toggle("active", onFlag);
+  mapInspectBtn.textContent = onFlag ? "ОСМОТР ВНУТРИ: ВКЛ" : "ОСМОТР ВНУТРИ: ВЫКЛ";
 }
 
 function renderMapControls() {
+  if (!mapFloorBtns || !mapRoomPills) return;
   mapFloorBtns.innerHTML = [
     `<button type="button" class="floor-btn ${state.activeFloorFilter === "SURFACE" ? "active" : ""}" data-fl="SURFACE">ПОВЕРХНОСТЬ</button>`,
     `<button type="button" class="floor-btn ${state.activeFloorFilter === "ALL" ? "active" : ""}" data-fl="ALL">ВСЕ ЯРУСЫ</button>`,
-    ...BUNKER_FLOORS.map((fl) => `<button type="button" class="floor-btn ${state.activeFloorFilter === fl.id ? "active" : ""}" data-fl="${fl.id}">${fl.shortLabel}</button>`)
+    ...D.BUNKER_FLOORS.map((fl) => `<button type="button" class="floor-btn ${state.activeFloorFilter === fl.id ? "active" : ""}" data-fl="${fl.id}">${fl.shortLabel}</button>`)
   ].join("");
 
   mapFloorBtns.querySelectorAll("[data-fl]").forEach((btn) => {
@@ -1490,8 +1626,8 @@ function renderMapControls() {
       audio.playRelay(1600, 0.07);
       state.activeFloorFilter = btn.dataset.fl;
       if (state.activeFloorFilter !== "ALL" && state.activeFloorFilter !== "SURFACE") {
-        const fl = BUNKER_FLOORS.find((f) => f.id === state.activeFloorFilter);
-        if (fl) state.activeRoomId = fl.rooms[0].id;
+        const fl = D.BUNKER_FLOORS.find((f) => f.id === state.activeFloorFilter);
+        if (fl && fl.rooms[0]) state.activeRoomId = fl.rooms[0].id;
       }
       if (bunkerMap3D) {
         bunkerMap3D.setFloorFilter(state.activeFloorFilter);
@@ -1511,9 +1647,13 @@ function renderMapControls() {
     return;
   }
 
-  const visibleFloors = state.activeFloorFilter === "ALL" ? BUNKER_FLOORS : BUNKER_FLOORS.filter((f) => f.id === state.activeFloorFilter);
+  const visibleFloors = state.activeFloorFilter === "ALL" ? D.BUNKER_FLOORS : D.BUNKER_FLOORS.filter((f) => f.id === state.activeFloorFilter);
   mapRoomPills.innerHTML = visibleFloors
-    .flatMap((fl) => fl.rooms.map((r) => `<button type="button" class="room-pill ${r.id === state.activeRoomId ? "active" : ""}" data-rm="${r.id}" data-rfl="${fl.id}">[${r.code}] ${r.short}</button>`))
+    .flatMap((fl) => fl.rooms.map((r) => {
+      const hp = getRoomIntegrity(r.id);
+      const dmgTag = hp < 88 ? ` ⚠${hp}%` : "";
+      return `<button type="button" class="room-pill ${r.id === state.activeRoomId ? "active" : ""} ${hp < 88 ? "is-damaged" : ""}" data-rm="${r.id}" data-rfl="${fl.id}">[${r.code}] ${r.short}${dmgTag}</button>`;
+    }))
     .join("");
 
   mapRoomPills.querySelectorAll("[data-rm]").forEach((btn) => {
@@ -1528,60 +1668,61 @@ function renderMapControls() {
 }
 
 function renderMapDossier() {
+  if (!mapRoomDossier) return;
   if (state.activeFloorFilter === "SURFACE") {
-    const s = SURFACE_DOSSIER;
+    const s = D.SURFACE_DOSSIER;
     mapRoomDossier.innerHTML = `
-      <div>
-        <div class="sec-code" style="margin-bottom:4px;">${s.code} // ВНЕШНИЙ ПЕРИМЕТР</div>
-        <h3 style="font-size:18px;">${s.name}</h3>
-      </div>
-      <table class="room-specs">
-        <tbody>
-          <tr><td>ОТМЕТКА</td><td>${s.depth}</td></tr>
-          <tr><td>СТАТУС</td><td>${state.expeditionActive ? "ВЫЛАЗКА НА МАРШРУТЕ" : s.status}</td></tr>
-          <tr><td>ВЕДОМСТВО</td><td>${s.owner}</td></tr>
-          <tr><td>ДОПУСК</td><td>${s.clearance}</td></tr>
-          <tr><td>КОНТРОЛЬ</td><td>${s.staff}</td></tr>
-          <tr><td>РАДИАЦИЯ</td><td>${s.rad}</td></tr>
-        </tbody>
-      </table>
+      <div><div class="sec-code" style="margin-bottom:4px;">${s.code} // ВНЕШНИЙ ПЕРИМЕТР</div><h3 style="font-size:18px;">${s.name}</h3></div>
+      <table class="room-specs"><tbody>
+        <tr><td>ОТМЕТКА</td><td>${s.depth}</td></tr>
+        <tr><td>СТАТУС</td><td>${state.expeditionActive ? "ВЫЛАЗКА НА МАРШРУТЕ" : s.status}</td></tr>
+        <tr><td>ВЕДОМСТВО</td><td>${s.owner}</td></tr>
+        <tr><td>ДОПУСК</td><td>${s.clearance}</td></tr>
+        <tr><td>КОНТРОЛЬ</td><td>${s.staff}</td></tr>
+        <tr><td>РАДИАЦИЯ</td><td>${s.rad}</td></tr>
+      </tbody></table>
       <div><div class="term-block-title">ОПИСАНИЕ УЧАСТКА</div><p class="room-note">${s.desc}</p></div>
       <div><div class="term-block-title">СВОДКА НАБЛЮДЕНИЯ</div><div class="room-log">${s.log}</div></div>`;
     return;
   }
 
   const { floor, room } = findRoomById(state.activeRoomId);
+  const hp = getRoomIntegrity(room.id);
+  const dmgBannerHtml = hp < 88
+    ? `<div class="map-dmg-banner">
+        <strong>ПОВРЕЖДЕНИЕ СЕКТОРА: ЦЕЛОСТНОСТЬ ${hp}%</strong>
+        <p>Зафиксирован ущерб от режимов энергоузла. Перейдите к щиту реактора для ремонта узла.</p>
+        <button type="button" class="floor-btn" id="map-go-reactor-btn">ОТКРЫТЬ ЩИТ РЕАКТОРА</button>
+      </div>`
+    : "";
+
   mapRoomDossier.innerHTML = `
-    <div>
-      <div class="sec-code" style="margin-bottom:4px;">СЕКТОР ${room.code} // ${floor.label}</div>
-      <h3 style="font-size:18px;">${room.name}</h3>
-    </div>
-    <table class="room-specs">
-      <tbody>
-        <tr><td>ГЛУБИНА</td><td>${floor.depth.split(" • ")[0]}</td></tr>
-        <tr><td>СТАТУС</td><td>${room.status}</td></tr>
-        <tr><td>ВЕДОМСТВО</td><td>${room.owner}</td></tr>
-        <tr><td>ДОПУСК</td><td>${room.clearance}</td></tr>
-        <tr><td>ПЕРСОНАЛ</td><td>${room.staff}</td></tr>
-        <tr><td>РАДИАЦИЯ</td><td>${room.rad}</td></tr>
-      </tbody>
-    </table>
+    <div><div class="sec-code" style="margin-bottom:4px;">СЕКТОР ${room.code} // ${floor.label}</div><h3 style="font-size:18px;">${room.name}</h3></div>
+    ${dmgBannerHtml}
+    <table class="room-specs"><tbody>
+      <tr><td>ГЛУБИНА</td><td>${(floor.depth || "").split(" • ")[0]}</td></tr>
+      <tr><td>ЦЕЛОСТНОСТЬ</td><td>${hp}% (${hp < 60 ? "КРИТИЧНО" : hp < 88 ? "ПОВРЕЖДЁН" : "НОРМА"})</td></tr>
+      <tr><td>СТАТУС</td><td>${room.status}</td></tr>
+      <tr><td>ВЕДОМСТВО</td><td>${room.owner}</td></tr>
+      <tr><td>ДОПУСК</td><td>${room.clearance}</td></tr>
+      <tr><td>ПЕРСОНАЛ</td><td>${room.staff}</td></tr>
+      <tr><td>РАДИАЦИЯ</td><td>${room.rad}</td></tr>
+    </tbody></table>
     <div><div class="term-block-title">НАЗНАЧЕНИЕ СЕКТОРА</div><p class="room-note">${room.desc}</p></div>
     <div><div class="term-block-title">СВОДКА ДЕЖУРНОГО</div><div class="room-log">${room.log}</div></div>`;
 
-  const roomCrew = getResidentsByMapRoom(room.id);
+  on($("map-go-reactor-btn"), "click", () => {
+    audio.playSwitch();
+    openView("reactor");
+  });
+
+  const roomCrew = MOD.getResidentsByMapRoom(room.id);
   if (roomCrew.length > 0) {
     const block = document.createElement("div");
     block.innerHTML = `
       <div class="term-block-title">ПЕРСОНАЛ СЕКТОРА (КЛИК — ЛИЧНОЕ ДЕЛО)</div>
       <div class="mini-crew-strip">
-        ${roomCrew
-          .map(
-            (npc) => `<button type="button" class="mini-crew-chip" data-map-npc="${npc.id}">
-              ${renderPortraitSVG(npc, 32)}<span>${npc.name}</span>
-            </button>`
-          )
-          .join("")}
+        ${roomCrew.map((npc) => `<button type="button" class="mini-crew-chip" data-map-npc="${npc.id}">${MOD.renderPortraitSVG(npc, 32)}<span>${npc.name}</span></button>`).join("")}
       </div>`;
     block.querySelectorAll("[data-map-npc]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1594,8 +1735,9 @@ function renderMapDossier() {
 }
 
 function activateBunkerMap3D() {
+  if (!bunker3dMount || !D.BUNKER_FLOORS.length || !MOD.BunkerMap3D) return;
   if (!bunkerMap3D) {
-    bunkerMap3D = new BunkerMap3D(bunker3dMount, BUNKER_FLOORS, (roomId) => {
+    bunkerMap3D = new MOD.BunkerMap3D(bunker3dMount, D.BUNKER_FLOORS, (roomId) => {
       audio.playRelay(1900, 0.07);
       state.activeRoomId = roomId;
       syncInspectButton();
@@ -1606,6 +1748,7 @@ function activateBunkerMap3D() {
   bunkerMap3D.setTheme(getCurrentTheme().id);
   bunkerMap3D.setOverloadHazards(state.activeHazardIds);
   bunkerMap3D.setOverloadAlert(state.activeHazardIds.length > 0);
+  bunkerMap3D.setDamageMap(reactorHealthCache);
   bunkerMap3D.setExpeditionActive(state.expeditionActive);
   bunkerMap3D.setShelterSlots(shelterSlotsCache);
   bunkerMap3D.setSurfaceSeason(shelterSeasonCache);
@@ -1620,7 +1763,7 @@ function activateBunkerMap3D() {
   bunkerMap3D.start();
 }
 
-mapInspectBtn.addEventListener("click", () => {
+on(mapInspectBtn, "click", () => {
   if (!bunkerMap3D) return;
   audio.playSwitch();
   bunkerMap3D.setInspectMode(!bunkerMap3D.inspectMode);
@@ -1632,7 +1775,7 @@ mapInspectBtn.addEventListener("click", () => {
   syncInspectButton();
 });
 
-mapLabelsBtn.addEventListener("click", () => {
+on(mapLabelsBtn, "click", () => {
   if (!bunkerMap3D) return;
   audio.playRelay(1500, 0.07);
   const next = !bunkerMap3D.labelsVisible;
@@ -1641,7 +1784,7 @@ mapLabelsBtn.addEventListener("click", () => {
   mapLabelsBtn.textContent = next ? "ПОДПИСИ: ВКЛ" : "ПОДПИСИ: ВЫКЛ";
 });
 
-mapAutoRotateBtn.addEventListener("click", () => {
+on(mapAutoRotateBtn, "click", () => {
   if (!bunkerMap3D) return;
   audio.playRelay(1500, 0.07);
   const next = !bunkerMap3D.autoRotate;
@@ -1650,7 +1793,7 @@ mapAutoRotateBtn.addEventListener("click", () => {
   mapAutoRotateBtn.textContent = next ? "ВРАЩЕНИЕ: ВКЛ" : "ВРАЩЕНИЕ: ВЫКЛ";
 });
 
-mapResetCamBtn.addEventListener("click", () => {
+on(mapResetCamBtn, "click", () => {
   if (!bunkerMap3D) return;
   audio.playRelay(1500, 0.07);
   bunkerMap3D.resetCamera();
@@ -1659,9 +1802,8 @@ mapResetCamBtn.addEventListener("click", () => {
 function renderCharter() {
   const nav = $("charter-nav");
   const page = $("charter-page");
-  nav.innerHTML = CHARTER_CHAPTERS
-    .map((ch, idx) => `<button type="button" class="charter-chap-btn ${idx === state.activeCharterIndex ? "active" : ""}" data-chap="${idx}">${ch.num}. ${ch.title}</button>`)
-    .join("");
+  if (!nav || !page || !D.CHARTER_CHAPTERS.length) return;
+  nav.innerHTML = D.CHARTER_CHAPTERS.map((ch, idx) => `<button type="button" class="charter-chap-btn ${idx === state.activeCharterIndex ? "active" : ""}" data-chap="${idx}">${ch.num}. ${ch.title}</button>`).join("");
   nav.querySelectorAll("[data-chap]").forEach((btn) => {
     btn.addEventListener("click", () => {
       audio.playPaper();
@@ -1669,28 +1811,22 @@ function renderCharter() {
       renderCharter();
     });
   });
-  const cur = CHARTER_CHAPTERS[state.activeCharterIndex];
+  const cur = D.CHARTER_CHAPTERS[state.activeCharterIndex] || D.CHARTER_CHAPTERS[0];
   page.innerHTML = `
-    <div class="charter-page-head">
-      <div class="charter-page-num">${cur.num} ИЗ IX // ВРЕМЕННЫЙ УСТАВ ФУЛ</div>
-      <h2>${cur.title}</h2>
-    </div>
+    <div class="charter-page-head"><div class="charter-page-num">${cur.num} ИЗ IX // ВРЕМЕННЫЙ УСТАВ ФУЛ</div><h2>${cur.title}</h2></div>
     ${cur.articles.map((a) => `<section class="charter-article"><h3>${a.head}</h3><p>${a.text}</p></section>`).join("")}
-    <div class="charter-seal-foot">
-      <span>УТВЕРЖДЕНО ГОСУДАРСТВЕННЫМ СОВЕТОМ ГРК-01</span>
-      <span>СТР. ${state.activeCharterIndex + 1} / ${CHARTER_CHAPTERS.length}</span>
-    </div>`;
+    <div class="charter-seal-foot"><span>УТВЕРЖДЕНО ГОСУДАРСТВЕННЫМ СОВЕТОМ ГРК-01</span><span>СТР. ${state.activeCharterIndex + 1} / ${D.CHARTER_CHAPTERS.length}</span></div>`;
 }
 
 function renderNotebook() {
   const listEl = $("nb-entries-list");
   const rightEl = $("nb-page-right");
-  const entries = state.isValentine ? [VALENTINE_NOTE, ...NOTEBOOK_ENTRIES] : NOTEBOOK_ENTRIES;
+  if (!listEl || !rightEl) return;
+  const entries = state.isValentine ? [D.VALENTINE_NOTE, ...D.NOTEBOOK_ENTRIES] : D.NOTEBOOK_ENTRIES;
+  if (!entries.length) return;
   if (!entries.some((e) => e.id === state.activeNoteId)) state.activeNoteId = entries[0].id;
 
-  listEl.innerHTML = entries
-    .map((e) => `<button type="button" class="nb-entry-btn ${e.id === state.activeNoteId ? "active" : ""}" data-note="${e.id}"><small>${e.date}</small><strong>${e.title}</strong></button>`)
-    .join("");
+  listEl.innerHTML = entries.map((e) => `<button type="button" class="nb-entry-btn ${e.id === state.activeNoteId ? "active" : ""}" data-note="${e.id}"><small>${e.date}</small><strong>${e.title}</strong></button>`).join("");
   listEl.querySelectorAll("[data-note]").forEach((btn) => {
     btn.addEventListener("click", () => {
       audio.playPaper();
@@ -1704,53 +1840,52 @@ function renderNotebook() {
     <h3 class="nb-note-title">${active.title}</h3>
     <div class="nb-handwriting">${active.paragraphs.map((p) => `<p>${p}</p>`).join("")}</div>
     <div class="nb-margin-stamp">${active.stamp}</div>`;
-  nbUserNote.value = localStorage.getItem("ful_user_note") || "";
+  if (nbUserNote) nbUserNote.value = localStorage.getItem("ful_user_note") || "";
 }
 
-nbUserNote.addEventListener("input", () => {
+on(nbUserNote, "input", () => {
   localStorage.setItem("ful_user_note", nbUserNote.value);
-  nbSaveHint.textContent = "Заметка сохранена.";
+  setText(nbSaveHint, "Заметка сохранена.");
 });
 
 function getClosestSignal(freq, mod) {
   let bestSignal = null;
   let bestStrength = 0;
-  ALL_RADIO_SIGNALS.forEach((sig) => {
+  D.ALL_RADIO_SIGNALS.forEach((sig) => {
     const cf = Math.max(0, 1 - Math.abs(freq - sig.freq) / 1.7);
     const cm = Math.max(0, 1 - Math.abs(mod - sig.mod) / 28);
     const strength = Math.round(cf * (0.34 + 0.66 * cm) * 100);
-    if (strength > bestStrength) {
-      bestStrength = strength;
-      bestSignal = sig;
-    }
+    if (strength > bestStrength) { bestStrength = strength; bestSignal = sig; }
   });
   return { signal: bestSignal, strength: bestStrength };
 }
 
 function updateRadioReadout() {
   const { signal, strength } = getClosestSignal(state.radioFreq, state.radioMod);
-  radioFreqReadout.textContent = `${state.radioFreq.toFixed(1)} МГц`;
-  radioModReadout.textContent = `ФИЛЬТР: ${state.radioMod}`;
-  radioStrengthReadout.textContent = `СИГНАЛ: ${strength}%`;
+  setText(radioFreqReadout, `${state.radioFreq.toFixed(1)} МГц`);
+  setText(radioModReadout, `ФИЛЬТР: ${state.radioMod}`);
+  setText(radioStrengthReadout, `СИГНАЛ: ${strength}%`);
   audio.updateRadioClarity(strength, signal?.id);
   if (deskScene) deskScene.setRadioDial(state.radioFreq);
 
   const canLock = Boolean(signal && strength >= 85);
-  radioLockBtn.disabled = !canLock;
-  if (canLock) {
-    radioHint.textContent = state.foundSignals.has(signal.id)
-      ? `Несущая ${signal.freq.toFixed(1)} МГц уже записана в журнал.`
-      : "Чёткий приём! Нажмите «ЗАФИКСИРОВАТЬ СИГНАЛ» для расшифровки.";
-  } else if (strength >= 28) {
-    radioHint.textContent = "Слышна музыка несущей. Подведите частоту и фильтр модуляции.";
-  } else {
-    radioHint.textContent = "В эфире шум. Ищите несущую в диапазоне 88.0 — 108.0 МГц.";
-  }
+  if (radioLockBtn) radioLockBtn.disabled = !canLock;
+  setText(
+    radioHint,
+    canLock
+      ? state.foundSignals.has(signal.id)
+        ? `Несущая ${signal.freq.toFixed(1)} МГц уже записана в журнал.`
+        : "Чёткий приём! Нажмите «ЗАФИКСИРОВАТЬ СИГНАЛ» для расшифровки."
+      : strength >= 28
+        ? "Слышна музыка несущей. Подведите частоту и фильтр модуляции."
+        : "В эфире шум. Ищите несущую в диапазоне 88.0 — 108.0 МГц."
+  );
 }
 
 function renderRadioLog() {
-  radioFoundNum.textContent = String(state.foundSignals.size);
-  radioLogList.innerHTML = ALL_RADIO_SIGNALS.map((sig, idx) => {
+  setText(radioFoundNum, String(state.foundSignals.size));
+  if (!radioLogList) return;
+  radioLogList.innerHTML = D.ALL_RADIO_SIGNALS.map((sig, idx) => {
     if (!state.foundSignals.has(sig.id)) {
       return `<div class="radio-card is-locked"><div class="radio-card-head">КАНАЛ #0${idx + 1} // НЕ ПЕРЕХВАЧЕН</div><div>Частота не определена. Ищите несущую в диапазоне 88.0–108.0 МГц.</div></div>`;
     }
@@ -1759,6 +1894,7 @@ function renderRadioLog() {
 }
 
 function startRadioScope() {
+  if (!radioCanvas) return;
   if (state.radioAnimId) cancelAnimationFrame(state.radioAnimId);
   const ctx = radioCanvas.getContext("2d");
   const draw = () => {
@@ -1790,13 +1926,13 @@ function startRadioScope() {
   draw();
 }
 
-freqSlider.addEventListener("input", () => { state.radioFreq = Number(freqSlider.value); updateRadioReadout(); });
-modSlider.addEventListener("input", () => { state.radioMod = Number(modSlider.value); updateRadioReadout(); });
+on(freqSlider, "input", () => { state.radioFreq = Number(freqSlider.value); updateRadioReadout(); });
+on(modSlider, "input", () => { state.radioMod = Number(modSlider.value); updateRadioReadout(); });
 document.querySelectorAll("[data-step-freq]").forEach((btn) => {
   btn.addEventListener("click", () => {
     audio.playRelay(1550, 0.05);
     state.radioFreq = Math.min(108, Math.max(88, Number((state.radioFreq + Number(btn.dataset.stepFreq)).toFixed(1))));
-    freqSlider.value = String(state.radioFreq);
+    if (freqSlider) freqSlider.value = String(state.radioFreq);
     updateRadioReadout();
   });
 });
@@ -1804,11 +1940,11 @@ document.querySelectorAll("[data-step-mod]").forEach((btn) => {
   btn.addEventListener("click", () => {
     audio.playRelay(1550, 0.05);
     state.radioMod = Math.min(100, Math.max(0, state.radioMod + Number(btn.dataset.stepMod)));
-    modSlider.value = String(state.radioMod);
+    if (modSlider) modSlider.value = String(state.radioMod);
     updateRadioReadout();
   });
 });
-radioLockBtn.addEventListener("click", () => {
+on(radioLockBtn, "click", () => {
   const { signal, strength } = getClosestSignal(state.radioFreq, state.radioMod);
   if (!signal || strength < 85) return;
   audio.playConfirm();
@@ -1820,39 +1956,34 @@ radioLockBtn.addEventListener("click", () => {
 });
 
 function renderLoreTab() {
-  $("tab-lore").innerHTML = `
-    <div class="sec-bar">
-      <h2>${STATE_LORE.title}</h2>
-      <span class="sec-code">ОБЪЕКТ: ГРК-01 // ГОСУДАРСТВЕННЫЙ РЕЕСТР</span>
-    </div>
+  const tab = $("tab-lore");
+  if (!tab) return;
+  tab.innerHTML = `
+    <div class="sec-bar"><h2>${D.STATE_LORE.title}</h2><span class="sec-code">ОБЪЕКТ: ГРК-01 // ГОСУДАРСТВЕННЫЙ РЕЕСТР</span></div>
     <div class="lore-columns">
       <div>
         <div class="term-block-title">ПОЛИТИЧЕСКИЙ КУРС</div>
-        <div class="prose-col" style="margin-bottom:18px;"><p>${STATE_LORE.policy}</p></div>
+        <div class="prose-col" style="margin-bottom:18px;"><p>${D.STATE_LORE.policy}</p></div>
         <div class="term-block-title">ПРЕДЫСТОРИЯ КОМПЛЕКСА</div>
-        <div class="prose-col">${STATE_LORE.history.map((p) => `<p>${p}</p>`).join("")}</div>
+        <div class="prose-col">${D.STATE_LORE.history.map((p) => `<p>${p}</p>`).join("")}</div>
       </div>
       <aside class="leader-dossier">
         <div class="term-block-title">ГЛАВА ГОСАППАРАТА</div>
         <div class="leader-head">
           <img src="assets/emblem.png" alt="Герб ФУЛ" onerror="this.style.display='none'">
-          <div>
-            <div class="leader-name">${STATE_LORE.leader.name}</div>
-            <div class="leader-sub">${STATE_LORE.leader.rank}</div>
-          </div>
+          <div><div class="leader-name">${D.STATE_LORE.leader.name}</div><div class="leader-sub">${D.STATE_LORE.leader.rank}</div></div>
         </div>
-        <p>${STATE_LORE.leader.note}</p>
+        <p>${D.STATE_LORE.leader.note}</p>
       </aside>
     </div>
     <div class="term-block-title">ЧЕТЫРЕ НАПРАВЛЕНИЯ В КУЛУАРАХ ВЕДОМСТВ</div>
-    <table class="vectors-table">
-      <tbody>${STATE_LORE.vectors.map((v) => `<tr><td>&gt; ${v.title}</td><td>${v.desc}</td></tr>`).join("")}</tbody>
-    </table>`;
+    <table class="vectors-table"><tbody>${D.STATE_LORE.vectors.map((v) => `<tr><td>&gt; ${v.title}</td><td>${v.desc}</td></tr>`).join("")}</tbody></table>`;
 }
 
 function renderFactionNav() {
+  if (!factionNav) return;
   factionNav.innerHTML = "";
-  FACTIONS.forEach((faction, index) => {
+  D.FACTIONS.forEach((faction, index) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "nav-item" + (index === state.activeFaction ? " active" : "");
@@ -1863,18 +1994,11 @@ function renderFactionNav() {
 }
 
 function renderFactionDossier(index) {
-  const f = FACTIONS[index];
+  if (!dossierContent || !D.FACTIONS.length) return;
+  const f = D.FACTIONS[index] || D.FACTIONS[0];
   dossierContent.innerHTML = `
-    <div class="sec-bar">
-      <h2>${f.numeral}. ${f.name}</h2>
-      <span class="sec-code">${f.code} // ${f.subtitle.toUpperCase()}</span>
-    </div>
-    <table class="meta-table">
-      <tbody>
-        <tr><th>ИДЕОЛОГИЯ</th><td>${f.ideology}</td></tr>
-        <tr><th>СТОРОННИКИ</th><td>${f.supporters}</td></tr>
-      </tbody>
-    </table>
+    <div class="sec-bar"><h2>${f.numeral}. ${f.name}</h2><span class="sec-code">${f.code} // ${f.subtitle.toUpperCase()}</span></div>
+    <table class="meta-table"><tbody><tr><th>ИДЕОЛОГИЯ</th><td>${f.ideology}</td></tr><tr><th>СТОРОННИКИ</th><td>${f.supporters}</td></tr></tbody></table>
     <div class="term-block-title">ИСТОРИЯ ОБЪЕДИНЕНИЯ</div>
     <div class="prose-col" style="margin-bottom:20px;">${f.history.map((p) => `<p>${p}</p>`).join("")}</div>
     <div class="term-block-title">ПРОГРАММНЫЕ ЦЕЛИ</div>
@@ -1890,54 +2014,53 @@ function selectFaction(index) {
 }
 
 function renderPopulationTab() {
-  const total = POPULATION_DATA.reduce((s, i) => s + i.count, 0);
   const tab = $("tab-population");
+  if (!tab) return;
+  const total = D.POPULATION_DATA.reduce((s, i) => s + i.count, 0);
   tab.innerHTML = `
-    <div class="sec-bar">
-      <h2>Численность комплекса: ${total} человек</h2>
-      <span class="sec-code">УЧЁТ МВД И МИНЭКОНОМИКИ</span>
-    </div>
+    <div class="sec-bar"><h2>Численность комплекса: ${total} человек</h2><span class="sec-code">УЧЁТ МВД И МИНЭКОНОМИКИ</span></div>
     <div class="pop-split">
       <div>
         <div class="term-block-title">РАСПРЕДЕЛЕНИЕ ПО КАТЕГОРИЯМ</div>
-        ${POPULATION_DATA.map((item) => {
-          const pct = Math.round((item.count / total) * 100);
+        ${D.POPULATION_DATA.map((item) => {
+          const pct = total ? Math.round((item.count / total) * 100) : 0;
           return `<div class="pop-row"><div class="pop-row-head"><span>${item.label}</span><strong>${item.count} чел. (${pct}%)</strong></div><div class="pop-bar"><div class="pop-bar-fill" style="width:${Math.max(pct * 3.1, 8)}%"></div></div></div>`;
         }).join("")}
       </div>
       <div>
         <div class="term-block-title">ПОДСИСТЕМЫ ГРК-01</div>
         <table class="sys-table"><tbody>
-          ${BUNKER_SYSTEMS.map((s) => `<tr><td><strong>${s.name}</strong><span class="sys-note">${s.note}</span></td><td class="sys-state">[${s.state}]</td></tr>`).join("")}
+          ${D.BUNKER_SYSTEMS.map((s) => `<tr><td><strong>${s.name}</strong><span class="sys-note">${s.note}</span></td><td class="sys-state">[${s.state}]</td></tr>`).join("")}
         </tbody></table>
       </div>
     </div>`;
 
-  const wrap = document.createElement("div");
-  wrap.style.marginTop = "22px";
-  wrap.innerHTML = `
-    <div class="term-block-title">ЛИЧНЫЕ ДЕЛА И ПОРТРЕТЫ ЖИТЕЛЕЙ ГРК-01 (18 ПРОФИЛЕЙ)</div>
-    <div id="residents-roster-mount"></div>`;
-  tab.appendChild(wrap);
-
-  residentRoster = new ResidentRoster($("residents-roster-mount"), {
-    onSound(kind) {
-      if (kind === "switch") audio.playSwitch();
-      else audio.playRelay(1750, 0.06);
-    }
-  });
-  residentRoster.render();
+  if (MOD.ResidentRoster) {
+    const wrap = document.createElement("div");
+    wrap.style.marginTop = "22px";
+    wrap.innerHTML = `<div class="term-block-title">ЛИЧНЫЕ ДЕЛА И ПОРТРЕТЫ ЖИТЕЛЕЙ ГРК-01 (18 ПРОФИЛЕЙ)</div><div id="residents-roster-mount"></div>`;
+    tab.appendChild(wrap);
+    residentRoster = new MOD.ResidentRoster($("residents-roster-mount"), {
+      onSound(kind) {
+        if (kind === "switch") audio.playSwitch();
+        else audio.playRelay(1750, 0.06);
+      },
+      onOpenMapRoom(roomId, floorId) {
+        openMapRoom(roomId, floorId);
+      }
+    });
+    residentRoster.render();
+  }
 }
 
 function renderMinistriesTab() {
-  $("tab-ministries").innerHTML = `
-    <div class="sec-bar">
-      <h2>Сохранившиеся ведомства Ларвинии</h2>
-      <span class="sec-code">СТРУКТУРА ГОСУДАРСТВЕННОГО АППАРАТА</span>
-    </div>
+  const tab = $("tab-ministries");
+  if (!tab) return;
+  tab.innerHTML = `
+    <div class="sec-bar"><h2>Сохранившиеся ведомства Ларвинии</h2><span class="sec-code">СТРУКТУРА ГОСУДАРСТВЕННОГО АППАРАТА</span></div>
     <table class="ministries-table">
       <thead><tr><th>№</th><th>ВЕДОМСТВО</th><th>ЗОНА ОТВЕТСТВЕННОСТИ</th><th>СОСТАВ / БАЗА</th></tr></thead>
-      <tbody>${MINISTRIES.map((m) => `<tr><td><strong>${m.code}</strong></td><td><strong>${m.name}</strong></td><td>${m.role}</td><td>${m.staff}</td></tr>`).join("")}</tbody>
+      <tbody>${D.MINISTRIES.map((m) => `<tr><td><strong>${m.code}</strong></td><td><strong>${m.name}</strong></td><td>${m.role}</td><td>${m.staff}</td></tr>`).join("")}</tbody>
     </table>`;
 }
 
@@ -1962,7 +2085,7 @@ function shuffle(arr) {
 }
 
 function initRobcoHack() {
-  const chosenWords = shuffle(HACK_WORD_POOL).slice(0, 10);
+  const chosenWords = shuffle(D.HACK_WORD_POOL).slice(0, 10);
   const target = chosenWords[Math.floor(Math.random() * chosenWords.length)];
   const totalLines = 28;
   const lineWidth = 12;
@@ -1983,13 +2106,13 @@ function initRobcoHack() {
     const tokens = [];
     if (wordLines.has(i)) {
       const w = wordLines.get(i);
-      const off = Math.floor(Math.random() * (lineWidth - w.length + 1));
+      const off = Math.floor(Math.random() * Math.max(1, lineWidth - w.length + 1));
       if (off > 0) tokens.push({ type: "noise", text: randomNoise(off) });
       tokens.push({ type: "word", text: w, id: w });
       if (lineWidth - off - w.length > 0) tokens.push({ type: "noise", text: randomNoise(lineWidth - off - w.length) });
     } else if (bracketLines.has(i)) {
       const br = bracketLines.get(i);
-      const off = Math.floor(Math.random() * (lineWidth - br.text.length + 1));
+      const off = Math.floor(Math.random() * Math.max(1, lineWidth - br.text.length + 1));
       if (off > 0) tokens.push({ type: "noise", text: randomNoise(off) });
       tokens.push({ type: "bracket", text: br.text, id: br.id });
       if (lineWidth - off - br.text.length > 0) tokens.push({ type: "noise", text: randomNoise(lineWidth - off - br.text.length) });
@@ -2000,13 +2123,8 @@ function initRobcoHack() {
   }
 
   state.hack = {
-    rows,
-    words: chosenWords,
-    target,
-    attempts: 4,
-    locked: false,
-    usedWords: new Set(),
-    usedBrackets: new Set(),
+    rows, words: chosenWords, target, attempts: 4, locked: false,
+    usedWords: new Set(), usedBrackets: new Set(),
     logs: ["> ТРЕБУЕТСЯ ПАРОЛЬ СЕКТОРА ОМЕГА.", "> ДЛИНА КЛЮЧА: 7 СИМВОЛОВ.", "> ИЩИТЕ ПАРНЫЕ СКОБКИ В ДАМПЕ."]
   };
 }
@@ -2019,21 +2137,16 @@ function countLikeness(a, b) {
 
 function renderClassifiedTab() {
   const el = $("tab-classified");
+  if (!el) return;
 
   if (state.classifiedUnlocked) {
     el.innerHTML = `
-      <div class="sec-bar">
-        <h2>Сектор «Омега» — доступ открыт</h2>
-        <span class="sec-code">${state.isValentine ? "ДОПУСК ПРЕДСЕДАТЕЛЯ // D4C" : "ГРИФ: ОСОБОЙ ВАЖНОСТИ"}</span>
-      </div>
-      <div class="secret-list">
-        ${CLASSIFIED_FILES.map((f) => `<article class="secret-entry"><div class="secret-meta">${f.tag}</div><h4>${f.title}</h4>${f.paragraphs.map((p) => `<p>${p}</p>`).join("")}</article>`).join("")}
-      </div>`;
+      <div class="sec-bar"><h2>Сектор «Омега» — доступ открыт</h2><span class="sec-code">${state.isValentine ? "ДОПУСК ПРЕДСЕДАТЕЛЯ // D4C" : "ГРИФ: ОСОБОЙ ВАЖНОСТИ"}</span></div>
+      <div class="secret-list">${D.CLASSIFIED_FILES.map((f) => `<article class="secret-entry"><div class="secret-meta">${f.tag}</div><h4>${f.title}</h4>${f.paragraphs.map((p) => `<p>${p}</p>`).join("")}</article>`).join("")}</div>`;
     return;
   }
 
   if (!state.hack.rows.length) initRobcoHack();
-
   const renderCol = (slice) =>
     slice.map((row) => {
       const inner = row.tokens.map((tok) => {
@@ -2050,19 +2163,10 @@ function renderClassifiedTab() {
 
   const blocks = "■ ".repeat(state.hack.attempts).trim() || "ЗАБЛОКИРОВАНО";
   el.innerHTML = `
-    <div class="sec-bar">
-      <h2>Терминал спецдоступа «Омега»</h2>
-      <span class="sec-code">ПРОТОКОЛ ЗАЩИТЫ LARVINIA-OS</span>
-    </div>
-    <div class="robco-header">
-      <span>ВВЕДИТЕ ПАРОЛЬ:</span>
-      <strong>ПОПЫТОК ОСТАЛОСЬ (${state.hack.attempts}): ${blocks}</strong>
-    </div>
+    <div class="sec-bar"><h2>Терминал спецдоступа «Омега»</h2><span class="sec-code">ПРОТОКОЛ ЗАЩИТЫ LARVINIA-OS</span></div>
+    <div class="robco-header"><span>ВВЕДИТЕ ПАРОЛЬ:</span><strong>ПОПЫТОК ОСТАЛОСЬ (${state.hack.attempts}): ${blocks}</strong></div>
     <div class="robco-layout">
-      <div class="mem-dump-wrap">
-        <div>${renderCol(state.hack.rows.slice(0, 14))}</div>
-        <div>${renderCol(state.hack.rows.slice(14, 28))}</div>
-      </div>
+      <div class="mem-dump-wrap"><div>${renderCol(state.hack.rows.slice(0, 14))}</div><div>${renderCol(state.hack.rows.slice(14, 28))}</div></div>
       <div class="robco-side">
         <div class="robco-log">${state.hack.logs.map((l) => `<div>${escapeHtml(l)}</div>`).join("")}</div>
         ${state.hack.locked ? `<button id="hack-reset-btn" type="button" class="floor-btn">[ПЕРЕЗАГРУЗИТЬ ЗАЩИТУ]</button>` : ""}
@@ -2071,31 +2175,25 @@ function renderClassifiedTab() {
     </div>`;
 
   const promptEl = $("robco-prompt");
-
   el.querySelectorAll("[data-word]").forEach((node) => {
     const word = node.dataset.word;
     if (state.hack.usedWords.has(word) || state.hack.locked) return;
-    node.addEventListener("mouseenter", () => { audio.playRelay(2100, 0.03); promptEl.textContent = `> ${word}`; });
-    node.addEventListener("mouseleave", () => { promptEl.textContent = "> _"; });
+    node.addEventListener("mouseenter", () => { audio.playRelay(2100, 0.03); setText(promptEl, `> ${word}`); });
+    node.addEventListener("mouseleave", () => setText(promptEl, "> _"));
     node.addEventListener("click", () => handleWordAttempt(word));
   });
-
   el.querySelectorAll("[data-bracket]").forEach((node) => {
     const { bracket, btext } = node.dataset;
     if (state.hack.usedBrackets.has(bracket) || state.hack.locked) return;
-    node.addEventListener("mouseenter", () => { audio.playRelay(2300, 0.03); promptEl.textContent = `> ${btext}`; });
-    node.addEventListener("mouseleave", () => { promptEl.textContent = "> _"; });
+    node.addEventListener("mouseenter", () => { audio.playRelay(2300, 0.03); setText(promptEl, `> ${btext}`); });
+    node.addEventListener("mouseleave", () => setText(promptEl, "> _"));
     node.addEventListener("click", () => handleBracketBonus(bracket, btext));
   });
-
-  const resetBtn = $("hack-reset-btn");
-  if (resetBtn) {
-    resetBtn.addEventListener("click", () => {
-      audio.playSwitch();
-      initRobcoHack();
-      renderClassifiedTab();
-    });
-  }
+  on($("hack-reset-btn"), "click", () => {
+    audio.playSwitch();
+    initRobcoHack();
+    renderClassifiedTab();
+  });
 }
 
 function handleWordAttempt(word) {
@@ -2151,14 +2249,13 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => switchTab(btn.dataset.tab));
 });
 
-themeToggle.addEventListener("click", () => {
+on(themeToggle, "click", () => {
   audio.playSwitch();
-  const list = getAvailableThemes();
-  state.themeIndex = (state.themeIndex + 1) % list.length;
+  state.themeIndex = (state.themeIndex + 1) % getAvailableThemes().length;
   applyCurrentTheme();
 });
 
-deskMusicBtn.addEventListener("click", () => {
+on(deskMusicBtn, "click", () => {
   state.musicEnabled = !state.musicEnabled;
   audio.playSwitch();
   if (state.musicEnabled && state.soundEnabled) audio.startMusic();
@@ -2174,7 +2271,7 @@ function toggleSound() {
     audio.stopMusic();
   } else {
     audio.playSwitch();
-    if (!deskScreen.classList.contains("hidden")) audio.startAmbient();
+    if (deskScreen && !deskScreen.classList.contains("hidden")) audio.startAmbient();
     if (state.musicEnabled) audio.startMusic();
     if (state.activeView === "radio") {
       audio.startRadioNoise();
@@ -2185,11 +2282,11 @@ function toggleSound() {
   syncHudButtons();
 }
 
-soundToggle.addEventListener("click", toggleSound);
-deskSoundBtn.addEventListener("click", toggleSound);
-deskLampBtn.addEventListener("click", toggleLamp);
+on(soundToggle, "click", toggleSound);
+on(deskSoundBtn, "click", toggleSound);
+on(deskLampBtn, "click", toggleLamp);
 
-deskAmbientBtn.addEventListener("click", () => {
+on(deskAmbientBtn, "click", () => {
   state.ambientEnabled = !state.ambientEnabled;
   audio.playSwitch();
   if (state.ambientEnabled && state.soundEnabled) audio.startAmbient();
@@ -2197,7 +2294,7 @@ deskAmbientBtn.addEventListener("click", () => {
   syncHudButtons();
 });
 
-deskExitBtn.addEventListener("click", () => {
+on(deskExitBtn, "click", () => {
   audio.playSwitch();
   closeAllViews();
   clearOverloadBodyFx();
@@ -2209,29 +2306,21 @@ deskExitBtn.addEventListener("click", () => {
   state.isStamped = false;
   state.isValentine = false;
   state.musicEnabled = false;
-  deskScreen.classList.add("hidden");
-  gateScreen.classList.remove("hidden");
-  nameInput.disabled = false;
-  nameInput.value = "";
-  liveSignature.textContent = "\u00A0";
+  deskScreen?.classList.add("hidden");
+  gateScreen?.classList.remove("hidden");
+  if (nameInput) { nameInput.disabled = false; nameInput.value = ""; nameInput.focus(); }
+  setText(liveSignature, "\u00A0");
   updateStampVisualForName("");
-  stampDropzone.classList.remove("is-stamped", "is-over");
+  stampDropzone?.classList.remove("is-stamped", "is-over");
   returnStampToDock();
-  gateStatus.textContent = "Выберите режим, впишите имя и перетащите печать на поле «М. П.».";
-  gateStatus.className = "gate-status";
+  if (gateStatus) {
+    gateStatus.textContent = "Выберите режим, впишите имя и перетащите печать на поле «М. П.».";
+    gateStatus.className = "gate-status";
+  }
   syncHudButtons();
-  nameInput.focus();
 });
 
-const SHORTCUTS = {
-  "1": "terminal",
-  "2": "shelter",
-  "3": "reactor",
-  "4": "dispatches",
-  "5": "charter",
-  "6": "notebook",
-  "7": "radio"
-};
+const SHORTCUTS = { "1": "terminal", "2": "shelter", "3": "reactor", "4": "dispatches", "5": "charter", "6": "notebook", "7": "radio" };
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && state.activeView && !state.exploded) {
@@ -2239,30 +2328,33 @@ document.addEventListener("keydown", (event) => {
     closeAllViews();
     return;
   }
-  if (!state.activeView && !deskScreen.classList.contains("hidden") && SHORTCUTS[event.key]) {
+  if (!state.activeView && deskScreen && !deskScreen.classList.contains("hidden") && SHORTCUTS[event.key]) {
     deskScene?.focusAndOpen(SHORTCUTS[event.key]);
     return;
   }
-  if (state.activeView === "terminal" && state.activeTab === "factions") {
+  if (state.activeView === "terminal" && state.activeTab === "factions" && D.FACTIONS.length) {
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      selectFaction((state.activeFaction + 1) % FACTIONS.length);
+      selectFaction((state.activeFaction + 1) % D.FACTIONS.length);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      selectFaction((state.activeFaction - 1 + FACTIONS.length) % FACTIONS.length);
+      selectFaction((state.activeFaction - 1 + D.FACTIONS.length) % D.FACTIONS.length);
     }
   }
 });
 
 function updateClocks() {
   const s = new Date().toTimeString().slice(0, 8);
-  deskClock.textContent = s;
-  termClock.textContent = s;
+  setText(deskClock, s);
+  setText(termClock, s);
 }
 updateClocks();
 setInterval(updateClocks, 1000);
 syncHudButtons();
 setupRolePicker();
 
-const savedName = sessionStorage.getItem("ful_agent_name");
-if (savedName) enterDesk(savedName);
+modulesReady.then(() => {
+  updateDeskProgress();
+  const savedName = sessionStorage.getItem("ful_agent_name");
+  if (savedName) enterDesk(savedName);
+});

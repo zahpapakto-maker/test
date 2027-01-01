@@ -12,24 +12,25 @@ function makeWoodTexture() {
   c.width = 512;
   c.height = 512;
   const ctx = c.getContext("2d");
-  ctx.fillStyle = "#3a2617";
+  ctx.fillStyle = "#362214";
   ctx.fillRect(0, 0, 512, 512);
   for (let y = 0; y < 512; y += 2) {
-    const shade = 44 + Math.sin(y * 0.08) * 9 + (Math.random() * 12 - 6);
-    ctx.fillStyle = `rgb(${shade + 18}, ${shade}, ${shade - 16})`;
+    const shade = 42 + Math.sin(y * 0.075) * 10 + (Math.random() * 11 - 5.5);
+    ctx.fillStyle = `rgb(${shade + 22}, ${shade + 2}, ${shade - 15})`;
     ctx.fillRect(0, y, 512, 2);
   }
-  ctx.strokeStyle = "rgba(18, 9, 4, 0.28)";
-  for (let i = 0; i < 56; i++) {
+  ctx.strokeStyle = "rgba(14, 7, 3, 0.34)";
+  for (let i = 0; i < 64; i++) {
+    ctx.lineWidth = 1 + Math.random() * 1.6;
     ctx.beginPath();
     ctx.moveTo(0, Math.random() * 512);
-    ctx.bezierCurveTo(170, Math.random() * 512, 340, Math.random() * 512, 512, Math.random() * 512);
+    ctx.bezierCurveTo(160, Math.random() * 512, 340, Math.random() * 512, 512, Math.random() * 512);
     ctx.stroke();
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 2);
+  tex.repeat.set(2.2, 2.2);
   return tex;
 }
 
@@ -38,12 +39,12 @@ function makeMetalBumpTexture() {
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext("2d");
-  ctx.fillStyle = "#808080";
+  ctx.fillStyle = "#7e7e7e";
   ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 900; i++) {
-    const v = 110 + Math.floor(Math.random() * 36);
+  for (let i = 0; i < 1200; i++) {
+    const v = 96 + Math.floor(Math.random() * 54);
     ctx.fillStyle = `rgb(${v},${v},${v})`;
-    ctx.fillRect(Math.random() * 256, Math.random() * 256, 6 + Math.random() * 18, 1);
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 5 + Math.random() * 22, 1);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
@@ -51,17 +52,38 @@ function makeMetalBumpTexture() {
   return tex;
 }
 
+function makeBlotterTexture() {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#18271d";
+  ctx.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 2400; i++) {
+    ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.025)" : "rgba(0,0,0,0.06)";
+    ctx.fillRect(Math.random() * 512, Math.random() * 256, 2, 2);
+  }
+  ctx.strokeStyle = "rgba(186, 152, 82, 0.45)";
+  ctx.lineWidth = 3;
+  ctx.setLineDash([8, 6]);
+  ctx.strokeRect(14, 14, 484, 228);
+  return new THREE.CanvasTexture(c);
+}
+
 function makeTerminalScreenTexture() {
   const c = document.createElement("canvas");
   c.width = 512;
   c.height = 384;
   const ctx = c.getContext("2d");
-  ctx.fillStyle = "#041106";
+  const grad = ctx.createRadialGradient(256, 180, 20, 256, 192, 300);
+  grad.addColorStop(0, "#0a210f");
+  grad.addColorStop(1, "#020904");
+  ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 384);
-  ctx.strokeStyle = "rgba(61, 255, 114, 0.38)";
+  ctx.strokeStyle = "rgba(61, 255, 114, 0.5)";
   ctx.lineWidth = 4;
   ctx.strokeRect(14, 14, 484, 356);
-  ctx.fillStyle = "#3dff72";
+  ctx.fillStyle = "#4cff7d";
   ctx.font = "bold 21px monospace";
   ctx.fillText("LARVINIA-OS v4.6 // ГРК-01", 30, 58);
   ctx.fillRect(30, 72, 452, 2);
@@ -77,7 +99,7 @@ function makeTerminalScreenTexture() {
     "НАЖМИТЕ ДЛЯ ВХОДА В ТЕРМИНАЛ_"
   ];
   lines.forEach((line, i) => ctx.fillText(line, 32, 110 + i * 30));
-  ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
+  ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
   for (let y = 0; y < 384; y += 4) ctx.fillRect(0, y, 512, 2);
   return new THREE.CanvasTexture(c);
 }
@@ -87,7 +109,7 @@ function makeReactorFaceTexture() {
   c.width = 512;
   c.height = 256;
   const ctx = c.getContext("2d");
-  ctx.fillStyle = "#09120a";
+  ctx.fillStyle = "#081209";
   ctx.fillRect(0, 0, 512, 256);
   ctx.strokeStyle = "#3dff72";
   ctx.lineWidth = 3;
@@ -116,7 +138,7 @@ function makeShelterPadTexture() {
   c.width = 384;
   c.height = 288;
   const ctx = c.getContext("2d");
-  ctx.fillStyle = "#071409";
+  ctx.fillStyle = "#061409";
   ctx.fillRect(0, 0, 384, 288);
   ctx.strokeStyle = "#3dff72";
   ctx.lineWidth = 4;
@@ -293,7 +315,7 @@ function makeRoomLabelSprite(code, shortName, colorHex = 0x3dff72) {
   c.width = 256;
   c.height = 64;
   const ctx = c.getContext("2d");
-  ctx.fillStyle = "rgba(3, 10, 5, 0.86)";
+  ctx.fillStyle = "rgba(3, 10, 5, 0.88)";
   ctx.fillRect(6, 10, 244, 44);
   ctx.strokeStyle = "#ffffff";
   ctx.lineWidth = 2;
@@ -301,7 +323,7 @@ function makeRoomLabelSprite(code, shortName, colorHex = 0x3dff72) {
   ctx.fillStyle = "#ffffff";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = "bold 21px monospace";
+  ctx.font = "bold 20px monospace";
   ctx.fillText(`[${code}] ${shortName}`, 128, 33);
 
   const tex = new THREE.CanvasTexture(c);
@@ -310,7 +332,7 @@ function makeRoomLabelSprite(code, shortName, colorHex = 0x3dff72) {
     map: tex,
     color: colorHex,
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.92,
     depthTest: false
   });
   const sprite = new THREE.Sprite(mat);
@@ -333,8 +355,8 @@ export class DeskScene3D {
     this.interactables = [];
     this.interactiveGroups = new Map();
     this.steamParticles = [];
+    this.reactorLeds = [];
     this.isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
-
     this.animState = { mugSip: 0, plateHop: 0, lampPull: 0 };
 
     this.baseCamPos = new THREE.Vector3(0, 4.2, 6.25);
@@ -353,12 +375,12 @@ export class DeskScene3D {
 
   _initScene() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x090806);
-    this.scene.fog = new THREE.FogExp2(0x090806, 0.052);
+    this.scene.background = new THREE.Color(0x070605);
+    this.scene.fog = new THREE.FogExp2(0x070605, 0.048);
 
     const w = this.mount.clientWidth || window.innerWidth;
     const h = this.mount.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 50);
+    this.camera = new THREE.PerspectiveCamera(44, w / h, 0.1, 50);
     this.camera.position.copy(this.baseCamPos);
     this.camera.lookAt(this.baseLookAt);
 
@@ -368,7 +390,7 @@ export class DeskScene3D {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
+    this.renderer.toneMappingExposure = 1.24;
     this.mount.innerHTML = "";
     this.mount.appendChild(this.renderer.domElement);
   }
@@ -401,15 +423,7 @@ export class DeskScene3D {
   }
 
   _registerInteractive(group, action, label, camPos, lookAt, hoverLift = 0.05) {
-    group.userData = {
-      action,
-      label,
-      camPos,
-      lookAt,
-      baseY: group.position.y,
-      baseRotZ: group.rotation.z,
-      hoverLift
-    };
+    group.userData = { action, label, camPos, lookAt, baseY: group.position.y, hoverLift };
     this.interactiveGroups.set(action, group);
     group.traverse((child) => {
       if (child.isMesh) {
@@ -437,15 +451,15 @@ export class DeskScene3D {
       new THREE.Vector2(0.0, 0.05)
     ];
 
-    const ceramicMat = new THREE.MeshStandardMaterial({ color: 0xd9d0be, roughness: 0.34, metalness: 0.08 });
-    const body = new THREE.Mesh(new THREE.LatheGeometry(points, 28), ceramicMat);
+    const ceramicMat = new THREE.MeshStandardMaterial({ color: 0xdcd2be, roughness: 0.28, metalness: 0.1 });
+    const body = new THREE.Mesh(new THREE.LatheGeometry(points, 30), ceramicMat);
     body.castShadow = true;
     body.receiveShadow = true;
     mugGroup.add(body);
 
     const stripe = new THREE.Mesh(
       new THREE.CylinderGeometry(0.232, 0.231, 0.045, 28, 1, true),
-      new THREE.MeshStandardMaterial({ color: 0x264830, roughness: 0.45 })
+      new THREE.MeshStandardMaterial({ color: 0x264830, roughness: 0.42 })
     );
     stripe.position.y = 0.27;
     mugGroup.add(stripe);
@@ -458,7 +472,7 @@ export class DeskScene3D {
 
     const coffee = new THREE.Mesh(
       new THREE.CircleGeometry(0.18, 22),
-      new THREE.MeshStandardMaterial({ color: 0x241309, roughness: 0.18, metalness: 0.15 })
+      new THREE.MeshStandardMaterial({ color: 0x241309, roughness: 0.14, metalness: 0.18 })
     );
     coffee.rotation.x = -Math.PI / 2;
     coffee.position.y = 0.32;
@@ -466,15 +480,15 @@ export class DeskScene3D {
 
     const saucer = new THREE.Mesh(
       new THREE.CylinderGeometry(0.32, 0.25, 0.026, 26),
-      new THREE.MeshStandardMaterial({ color: 0xbfb5a1, roughness: 0.45 })
+      new THREE.MeshStandardMaterial({ color: 0xc2b7a2, roughness: 0.4 })
     );
     saucer.position.y = 0.013;
     saucer.receiveShadow = true;
     mugGroup.add(saucer);
 
-    const steamMat = new THREE.MeshBasicMaterial({ color: 0xeae2d2, transparent: true, opacity: 0.16, depthWrite: false });
+    const steamMat = new THREE.MeshBasicMaterial({ color: 0xf2ead9, transparent: true, opacity: 0.18, depthWrite: false });
     for (let i = 0; i < 6; i++) {
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.055 + i * 0.008, 8, 8), steamMat.clone());
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.052 + i * 0.008, 8, 8), steamMat.clone());
       puff.position.set((Math.random() - 0.5) * 0.08, 0.38 + i * 0.12, (Math.random() - 0.5) * 0.08);
       puff.userData.phase = i * 1.1;
       mugGroup.add(puff);
@@ -494,35 +508,47 @@ export class DeskScene3D {
   }
 
   _buildCabinet() {
-    this.ambientLight = new THREE.AmbientLight(0xdcc9a8, 0.46);
-    this.scene.add(this.ambientLight);
+    this.hemiLight = new THREE.HemisphereLight(0xd9e8d2, 0x261a10, 0.42);
+    this.scene.add(this.hemiLight);
 
-    this.fillLight = new THREE.DirectionalLight(0x9cb4c9, 0.44);
-    this.fillLight.position.set(3.5, 5.2, 4.0);
-    this.scene.add(this.fillLight);
+    this.rimLight = new THREE.DirectionalLight(0x88b4cc, 0.55);
+    this.rimLight.position.set(4.2, 5.4, 3.6);
+    this.scene.add(this.rimLight);
 
-    this.lampSpot = new THREE.SpotLight(0xffcf88, 46, 21, Math.PI / 2.6, 0.55, 1.25);
-    this.lampSpot.position.set(-3.15, 3.2, -0.55);
-    this.lampSpot.target.position.set(0.15, 0, 0.45);
+    this.lampSpot = new THREE.SpotLight(0xffcb80, 56, 22, Math.PI / 2.5, 0.58, 1.25);
+    this.lampSpot.position.set(-3.1, 3.25, -0.55);
+    this.lampSpot.target.position.set(0.2, 0, 0.48);
     this.lampSpot.castShadow = true;
-    this.lampSpot.shadow.mapSize.set(1024, 1024);
-    this.lampSpot.shadow.bias = -0.0007;
-    this.scene.add(this.lampSpot);
-    this.scene.add(this.lampSpot.target);
+    this.lampSpot.shadow.mapSize.set(2048, 2048);
+    this.lampSpot.shadow.bias = -0.0005;
+    this.scene.add(this.lampSpot, this.lampSpot.target);
 
-    this.screenGlow = new THREE.PointLight(0x3dff72, 3.2, 5.4, 1.7);
-    this.screenGlow.position.set(-1.35, 1.35, -0.05);
+    this.lampConeMat = new THREE.MeshBasicMaterial({
+      color: 0xffd596,
+      transparent: true,
+      opacity: 0.055,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    this.lampCone = new THREE.Mesh(new THREE.ConeGeometry(2.55, 3.6, 28, 1, true), this.lampConeMat);
+    this.lampCone.position.set(-2.35, 1.15, -0.25);
+    this.lampCone.rotation.z = 0.42;
+    this.lampCone.rotation.x = 0.16;
+    this.scene.add(this.lampCone);
+
+    this.screenGlow = new THREE.PointLight(0x3dff72, 3.8, 5.8, 1.65);
+    this.screenGlow.position.set(-1.35, 1.35, 0.0);
     this.scene.add(this.screenGlow);
 
-    this.reactorGlow = new THREE.PointLight(0x4eff86, 1.7, 3.8, 1.8);
-    this.reactorGlow.position.set(0.85, 0.9, -0.55);
+    this.reactorGlow = new THREE.PointLight(0x4eff86, 2.0, 4.0, 1.75);
+    this.reactorGlow.position.set(0.85, 0.92, -0.52);
     this.scene.add(this.reactorGlow);
 
-    this.radioGlow = new THREE.PointLight(0x4eff86, 1.5, 4.0, 1.8);
-    this.radioGlow.position.set(2.85, 0.9, 0.15);
+    this.radioGlow = new THREE.PointLight(0x4eff86, 1.7, 4.2, 1.75);
+    this.radioGlow.position.set(2.85, 0.92, 0.18);
     this.scene.add(this.radioGlow);
 
-    this.alarmLight = new THREE.PointLight(0xff2a1a, 0, 16, 1.5);
+    this.alarmLight = new THREE.PointLight(0xff2a1a, 0, 16, 1.45);
     this.alarmLight.position.set(0, 3.8, 0.8);
     this.scene.add(this.alarmLight);
 
@@ -531,7 +557,7 @@ export class DeskScene3D {
     wallTexLoader.load("assets/bg-entry.jpg", (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       bgPlaneMat.map = tex;
-      bgPlaneMat.color.setHex(0x73675a);
+      bgPlaneMat.color.setHex(0x827466);
       bgPlaneMat.needsUpdate = true;
     });
 
@@ -544,38 +570,45 @@ export class DeskScene3D {
     const woodMat = new THREE.MeshStandardMaterial({
       map: woodTex,
       bumpMap: woodTex,
-      bumpScale: 0.015,
-      roughness: 0.66,
-      metalness: 0.08
+      bumpScale: 0.018,
+      roughness: 0.54,
+      metalness: 0.1
     });
     const deskTop = new THREE.Mesh(new THREE.BoxGeometry(10.0, 0.34, 5.4), woodMat);
     deskTop.position.set(0, -0.17, 0.25);
     deskTop.receiveShadow = true;
     this.scene.add(deskTop);
 
+    const deskTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(10.06, 0.06, 5.46),
+      new THREE.MeshStandardMaterial({ color: 0x24160c, roughness: 0.45, metalness: 0.2 })
+    );
+    deskTrim.position.set(0, -0.02, 0.25);
+    this.scene.add(deskTrim);
+
     const blotter = new THREE.Mesh(
       new THREE.BoxGeometry(6.2, 0.028, 2.85),
-      new THREE.MeshStandardMaterial({ color: 0x1c2b20, roughness: 0.9 })
+      new THREE.MeshStandardMaterial({ map: makeBlotterTexture(), roughness: 0.88 })
     );
     blotter.position.set(0.0, 0.014, 0.88);
     blotter.receiveShadow = true;
     this.scene.add(blotter);
 
     const caseMat = new THREE.MeshStandardMaterial({
-      color: 0x393c34,
+      color: 0x3b3f36,
+      roughness: 0.42,
+      metalness: 0.58,
+      bumpMap: metalBump,
+      bumpScale: 0.014
+    });
+    const darkMetal = new THREE.MeshStandardMaterial({
+      color: 0x171915,
       roughness: 0.46,
-      metalness: 0.52,
+      metalness: 0.65,
       bumpMap: metalBump,
       bumpScale: 0.012
     });
-    const darkMetal = new THREE.MeshStandardMaterial({
-      color: 0x181a16,
-      roughness: 0.5,
-      metalness: 0.6,
-      bumpMap: metalBump,
-      bumpScale: 0.01
-    });
-    const brassMat = new THREE.MeshStandardMaterial({ color: 0xa88844, metalness: 0.82, roughness: 0.24 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xb8964c, metalness: 0.86, roughness: 0.22 });
 
     const plateGroup = new THREE.Group();
     plateGroup.position.set(0.85, 0.14, 0.02);
@@ -586,8 +619,8 @@ export class DeskScene3D {
     plateGroup.add(plateBase);
     this.nameplateMat = new THREE.MeshStandardMaterial({
       map: makeNameplateTexture(false, false),
-      roughness: 0.32,
-      metalness: 0.48
+      roughness: 0.28,
+      metalness: 0.52
     });
     const plateFace = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.22), this.nameplateMat);
     plateFace.position.set(0, 0.01, 0.115);
@@ -620,7 +653,7 @@ export class DeskScene3D {
     crtBody.receiveShadow = true;
     termGroup.add(crtBody);
 
-    const crtHood = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 0.28), darkMetal);
+    const crtHood = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 0.3), darkMetal);
     crtHood.position.set(0, 1.76, 0.74);
     termGroup.add(crtHood);
 
@@ -645,10 +678,11 @@ export class DeskScene3D {
       new THREE.PlaneGeometry(1.72, 1.12),
       new THREE.MeshStandardMaterial({
         map: screenTex,
-        emissive: 0x1d7536,
+        emissive: 0x248c41,
         emissiveMap: screenTex,
-        emissiveIntensity: 0.95,
-        roughness: 0.2
+        emissiveIntensity: 1.1,
+        roughness: 0.16,
+        metalness: 0.1
       })
     );
     screenPlane.position.set(0, 1.07, 0.74);
@@ -666,7 +700,7 @@ export class DeskScene3D {
     kbBase.castShadow = true;
     termGroup.add(kbBase);
 
-    const keyMat = new THREE.MeshStandardMaterial({ color: 0x22241f, roughness: 0.65 });
+    const keyMat = new THREE.MeshStandardMaterial({ color: 0x22241f, roughness: 0.6 });
     for (let r = 0; r < 4; r++) {
       for (let k = 0; k < 11; k++) {
         const key = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.045, 0.1), keyMat);
@@ -701,9 +735,9 @@ export class DeskScene3D {
       new THREE.PlaneGeometry(1.36, 0.64),
       new THREE.MeshStandardMaterial({
         map: rFaceTex,
-        emissive: 0x22823d,
+        emissive: 0x259244,
         emissiveMap: rFaceTex,
-        emissiveIntensity: 0.9
+        emissiveIntensity: 1.0
       })
     );
     rScreen.position.set(0, 0.69, -0.02);
@@ -718,21 +752,28 @@ export class DeskScene3D {
 
     this.reactorLevers = [];
     for (let t = 0; t < 6; t++) {
+      const tx = -0.52 + t * 0.21;
       const toggleBase = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.05, 12), brassMat);
-      toggleBase.position.set(-0.52 + t * 0.21, 0.42, 0.45);
+      toggleBase.position.set(tx, 0.42, 0.45);
       reactorGroup.add(toggleBase);
       const lever = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.13, 8), brassMat);
-      lever.position.set(-0.52 + t * 0.21, 0.48, 0.47);
+      lever.position.set(tx, 0.48, 0.47);
       lever.rotation.x = t % 2 === 0 ? 0.32 : -0.25;
       reactorGroup.add(lever);
       this.reactorLevers.push(lever);
+
+      const ledMat = new THREE.MeshBasicMaterial({ color: t === 5 ? 0xff4536 : 0x3dff72 });
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), ledMat);
+      led.position.set(tx, 0.43, 0.36);
+      reactorGroup.add(led);
+      this.reactorLeds.push(ledMat);
     }
 
     this.scene.add(reactorGroup);
     this._registerInteractive(
       reactorGroup,
       "reactor",
-      "[ЛКМ] ЩИТ РЕАКТОРА — 42 ОРГАНА УПРАВЛЕНИЯ, КЛЮЧ И КАРТА ПОВРЕЖДЕНИЙ",
+      "[ЛКМ] ЩИТ РЕАКТОРА — ЭНЕРГОУЗЕЛ ЯРУСА -4 И КОНТРОЛЬ АВАРИЙ",
       new THREE.Vector3(0.8, 1.85, 1.5),
       new THREE.Vector3(0.85, 0.55, -1.0),
       0.03
@@ -743,10 +784,10 @@ export class DeskScene3D {
     radioGroup.rotation.y = -0.38;
     const radioCaseMat = new THREE.MeshStandardMaterial({
       color: 0x30372b,
-      roughness: 0.52,
-      metalness: 0.48,
+      roughness: 0.48,
+      metalness: 0.52,
       bumpMap: metalBump,
-      bumpScale: 0.012
+      bumpScale: 0.014
     });
 
     const rBody = new THREE.Mesh(new THREE.BoxGeometry(1.72, 1.04, 1.06), radioCaseMat);
@@ -761,9 +802,9 @@ export class DeskScene3D {
 
     this.radioDialMat = new THREE.MeshStandardMaterial({
       map: makeRadioDialTexture(95.0),
-      emissive: 0x279c47,
+      emissive: 0x2aa84d,
       emissiveMap: makeRadioDialTexture(95.0),
-      emissiveIntensity: 0.85
+      emissiveIntensity: 0.95
     });
     const dialFace = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.33), this.radioDialMat);
     dialFace.position.set(0.2, 0.71, 0.54);
@@ -788,7 +829,7 @@ export class DeskScene3D {
 
     this.radioAntenna = new THREE.Mesh(
       new THREE.CylinderGeometry(0.014, 0.028, 2.05, 10),
-      new THREE.MeshStandardMaterial({ color: 0xadb4aa, metalness: 0.88, roughness: 0.22 })
+      new THREE.MeshStandardMaterial({ color: 0xb6bdb3, metalness: 0.9, roughness: 0.2 })
     );
     this.radioAntenna.position.set(0.68, 1.9, -0.32);
     this.radioAntenna.rotation.z = -0.09;
@@ -825,9 +866,9 @@ export class DeskScene3D {
       new THREE.PlaneGeometry(1.12, 0.78),
       new THREE.MeshStandardMaterial({
         map: padTex,
-        emissive: 0x20853a,
+        emissive: 0x249442,
         emissiveMap: padTex,
-        emissiveIntensity: 0.95
+        emissiveIntensity: 1.05
       })
     );
     padScreen.position.set(0, 0.295, 0.028);
@@ -838,7 +879,7 @@ export class DeskScene3D {
     this._registerInteractive(
       shelterGroup,
       "shelter",
-      "[ЛКМ] ПУЛЬТ УПРАВЛЕНИЯ ГРК-01 — СИМУЛЯТОР, ЖИТЕЛИ И СТРОЙКА НА 3D-КАРТЕ",
+      "[ЛКМ] ПУЛЬТ УПРАВЛЕНИЯ ГРК-01 — СИМУЛЯТОР БУНКЕРА И СТРОИТЕЛЬСТВО",
       new THREE.Vector3(-2.6, 2.05, 2.4),
       new THREE.Vector3(-3.15, 0.22, 1.0),
       0.05
@@ -848,8 +889,8 @@ export class DeskScene3D {
     charterGroup.position.set(-1.55, 0.04, 1.26);
     charterGroup.rotation.y = 0.18;
 
-    const folderMat = new THREE.MeshStandardMaterial({ map: makeFolderTexture(), roughness: 0.82 });
-    const folderSide = new THREE.MeshStandardMaterial({ color: 0xa48958, roughness: 0.88 });
+    const folderMat = new THREE.MeshStandardMaterial({ map: makeFolderTexture(), roughness: 0.8 });
+    const folderSide = new THREE.MeshStandardMaterial({ color: 0xa48958, roughness: 0.86 });
     const folderMesh = new THREE.Mesh(
       new THREE.BoxGeometry(1.36, 0.09, 1.72),
       [folderSide, folderSide, folderMat, folderSide, folderSide, folderSide]
@@ -877,7 +918,7 @@ export class DeskScene3D {
     dispatchGroup.position.set(0.18, 0.03, 1.3);
     dispatchGroup.rotation.y = -0.03;
 
-    const trayMat = new THREE.MeshStandardMaterial({ color: 0x3b2c1d, roughness: 0.72, metalness: 0.15 });
+    const trayMat = new THREE.MeshStandardMaterial({ color: 0x3b2c1d, roughness: 0.68, metalness: 0.18 });
     const trayBottom = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.05, 1.22), trayMat);
     trayBottom.castShadow = true;
     trayBottom.receiveShadow = true;
@@ -893,7 +934,7 @@ export class DeskScene3D {
     wallB.position.set(0, 0.08, -0.58);
     dispatchGroup.add(wallB);
 
-    const paperMat = new THREE.MeshStandardMaterial({ map: makeDispatchPaperTexture(), roughness: 0.88 });
+    const paperMat = new THREE.MeshStandardMaterial({ map: makeDispatchPaperTexture(), roughness: 0.85 });
     const paperSide = new THREE.MeshStandardMaterial({ color: 0xd9cdb2, roughness: 0.9 });
     const dispatchStack = new THREE.Mesh(
       new THREE.BoxGeometry(1.42, 0.07, 1.08),
@@ -908,19 +949,19 @@ export class DeskScene3D {
       st.position.set(x, 0.04, z);
       const base = new THREE.Mesh(
         new THREE.BoxGeometry(0.24, 0.08, 0.14),
-        new THREE.MeshStandardMaterial({ color: baseColor, roughness: 0.65 })
+        new THREE.MeshStandardMaterial({ color: baseColor, roughness: 0.6 })
       );
       base.castShadow = true;
       st.add(base);
       const neck = new THREE.Mesh(
         new THREE.CylinderGeometry(0.032, 0.045, 0.16, 10),
-        new THREE.MeshStandardMaterial({ color: 0x5c361d, roughness: 0.55 })
+        new THREE.MeshStandardMaterial({ color: 0x5c361d, roughness: 0.5 })
       );
       neck.position.y = 0.12;
       st.add(neck);
       const top = new THREE.Mesh(
         new THREE.SphereGeometry(0.06, 12, 12),
-        new THREE.MeshStandardMaterial({ color: 0x6b3e22, roughness: 0.45 })
+        new THREE.MeshStandardMaterial({ color: 0x6b3e22, roughness: 0.42 })
       );
       top.position.y = 0.21;
       st.add(top);
@@ -944,7 +985,7 @@ export class DeskScene3D {
     nbGroup.position.set(2.72, 0.05, 1.18);
     nbGroup.rotation.y = -0.28;
 
-    const nbTopMat = new THREE.MeshStandardMaterial({ map: makeNotebookTexture(), roughness: 0.82 });
+    const nbTopMat = new THREE.MeshStandardMaterial({ map: makeNotebookTexture(), roughness: 0.8 });
     const nbSideMat = new THREE.MeshStandardMaterial({ color: 0xd9cbb0, roughness: 0.9 });
     const nbCover = new THREE.Mesh(
       new THREE.BoxGeometry(1.14, 0.1, 1.52),
@@ -956,7 +997,7 @@ export class DeskScene3D {
 
     const pen = new THREE.Mesh(
       new THREE.CylinderGeometry(0.024, 0.024, 1.12, 10),
-      new THREE.MeshStandardMaterial({ color: 0x202736, metalness: 0.45, roughness: 0.32 })
+      new THREE.MeshStandardMaterial({ color: 0x202736, metalness: 0.48, roughness: 0.3 })
     );
     pen.rotation.z = Math.PI / 2;
     pen.rotation.y = 0.35;
@@ -985,9 +1026,9 @@ export class DeskScene3D {
     lampGroup.position.set(-3.45, 0, -0.95);
     lampGroup.rotation.y = 0.56;
     const shadeMat = new THREE.MeshStandardMaterial({
-      color: 0x16592d,
-      roughness: 0.32,
-      metalness: 0.22,
+      color: 0x165e2f,
+      roughness: 0.26,
+      metalness: 0.25,
       side: THREE.DoubleSide
     });
 
@@ -1017,7 +1058,7 @@ export class DeskScene3D {
     lampShade.castShadow = true;
     lampGroup.add(lampShade);
 
-    this.lampBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff0cc, emissive: 0xffc66e, emissiveIntensity: 2.3 });
+    this.lampBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff0cc, emissive: 0xffc66e, emissiveIntensity: 2.5 });
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 14), this.lampBulbMat);
     bulb.position.set(0.54, 1.78, 0.24);
     lampGroup.add(bulb);
@@ -1042,10 +1083,10 @@ export class DeskScene3D {
       0.0
     );
 
-    const dustCount = 85;
+    const dustCount = 110;
     const dustPos = new Float32Array(dustCount * 3);
     for (let i = 0; i < dustCount; i++) {
-      dustPos[i * 3] = (Math.random() - 0.5) * 9.0;
+      dustPos[i * 3] = (Math.random() - 0.5) * 9.2;
       dustPos[i * 3 + 1] = Math.random() * 3.8 + 0.2;
       dustPos[i * 3 + 2] = (Math.random() - 0.5) * 5.2;
     }
@@ -1053,7 +1094,7 @@ export class DeskScene3D {
     dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
     this.dustPoints = new THREE.Points(
       dustGeo,
-      new THREE.PointsMaterial({ color: 0xffe4b5, size: 0.03, transparent: true, opacity: 0.34 })
+      new THREE.PointsMaterial({ color: 0xffe4b5, size: 0.034, transparent: true, opacity: 0.36 })
     );
     this.scene.add(this.dustPoints);
   }
@@ -1157,17 +1198,18 @@ export class DeskScene3D {
 
   setLamp(isOn) {
     this.lampOn = isOn;
-    this.lampSpot.intensity = isOn ? 46 : 0;
-    this.ambientLight.intensity = isOn ? 0.46 : 0.1;
-    this.fillLight.intensity = isOn ? 0.44 : 0.12;
-    this.lampBulbMat.emissiveIntensity = isOn ? 2.3 : 0.0;
-    this.dustPoints.material.opacity = isOn ? 0.34 : 0.08;
+    this.lampSpot.intensity = isOn ? 56 : 0;
+    this.hemiLight.intensity = isOn ? 0.42 : 0.1;
+    this.rimLight.intensity = isOn ? 0.55 : 0.14;
+    this.lampBulbMat.emissiveIntensity = isOn ? 2.5 : 0.0;
+    this.lampConeMat.opacity = isOn ? 0.055 : 0.0;
+    this.dustPoints.material.opacity = isOn ? 0.36 : 0.08;
   }
 
   setValentineMode(flag) {
     this.valentineMode = Boolean(flag);
     this._refreshNameplate();
-    this.lampSpot.color.setHex(this.valentineMode ? 0xffd89e : 0xffcf88);
+    this.lampSpot.color.setHex(this.valentineMode ? 0xffd89e : 0xffcb80);
   }
 
   setEmergencyMode(active) {
@@ -1235,30 +1277,32 @@ export class DeskScene3D {
 
       if (this.animState.plateHop > 0 && this.plateGroup) {
         this.animState.plateHop = Math.max(0, this.animState.plateHop - 0.045);
-        const s = Math.sin(this.animState.plateHop * Math.PI);
-        this.plateGroup.position.y = 0.14 + s * 0.22;
+        this.plateGroup.position.y = 0.14 + Math.sin(this.animState.plateHop * Math.PI) * 0.22;
       }
 
       if (this.lampChain) {
-        if (this.animState.lampPull > 0) {
-          this.animState.lampPull = Math.max(0, this.animState.lampPull - 0.07);
-        }
-        const pull = Math.sin(this.animState.lampPull * Math.PI) * 0.16;
-        this.lampChain.position.y = 1.76 - pull;
+        if (this.animState.lampPull > 0) this.animState.lampPull = Math.max(0, this.animState.lampPull - 0.07);
+        this.lampChain.position.y = 1.76 - Math.sin(this.animState.lampPull * Math.PI) * 0.16;
         this.lampChain.rotation.z = Math.sin(t * 0.0018) * 0.035;
       }
 
-      if (this.radioAntenna) {
-        this.radioAntenna.rotation.z = -0.09 + Math.sin(t * 0.004) * 0.008;
-      }
+      if (this.radioAntenna) this.radioAntenna.rotation.z = -0.09 + Math.sin(t * 0.004) * 0.008;
 
-      this.screenGlow.intensity = 3.0 + Math.sin(t * 0.008) * 0.22;
-      this.dustPoints.rotation.y = t * 0.00008;
+      this.screenGlow.intensity = 3.6 + Math.sin(t * 0.008) * 0.26;
+      this.dustPoints.rotation.y = t * 0.00009;
+
       if (this.emergencyMode) {
-        this.alarmLight.intensity = 10 + Math.sin(t * 0.015) * 10;
+        this.alarmLight.intensity = 12 + Math.sin(t * 0.016) * 11;
+        this.reactorLeds.forEach((m, i) => {
+          m.color.setHex(Math.sin(t * 0.014 + i) > 0 ? 0xff3b28 : 0x4a0e0a);
+        });
+      } else {
+        this.reactorLeds.forEach((m, i) => {
+          m.color.setHex(i === 5 ? 0xff4536 : 0x3dff72);
+        });
       }
 
-      const steamBoost = this.animState.mugSip > 0 ? 0.28 : 0.16;
+      const steamBoost = this.animState.mugSip > 0 ? 0.3 : 0.18;
       this.steamParticles.forEach((p) => {
         const cycle = (t * 0.00042 + p.userData.phase) % 1;
         p.position.y = 0.36 + cycle * 0.56;
@@ -1462,7 +1506,7 @@ function buildRoomInterior(room, animList) {
     case "reactor_core": {
       const core = new THREE.Mesh(
         new THREE.CylinderGeometry(0.42, 0.48, 0.88, 16),
-        new THREE.MeshStandardMaterial({ color: 0x3dff72, emissive: 0x29c956, emissiveIntensity: 1.4 })
+        new THREE.MeshStandardMaterial({ color: 0x3dff72, emissive: 0x29c956, emissiveIntensity: 1.5 })
       );
       core.position.y = 0.44;
       core.userData.isReactorCore = true;
@@ -1533,6 +1577,19 @@ function buildRoomInterior(room, animList) {
   return group;
 }
 
+const DAMAGE_NODE_TO_ROOMS = {
+  core: ["reactor_core"],
+  hx: ["reactor_core", "deep_well"],
+  pumps: ["reactor_core"],
+  pzr: ["reactor_core"],
+  turbine: ["reactor_core", "robot_bay"],
+  well: ["deep_well"],
+  air: ["reactor_core", "hydroponics"],
+  airlock: ["airlock_main", "radar_shaft"],
+  quarters: ["quarters_north", "medbay"],
+  archive: ["national_archive", "cryo_server"]
+};
+
 export class BunkerMap3D {
   constructor(mount, floors, onSelectRoom) {
     this.mount = mount;
@@ -1544,6 +1601,7 @@ export class BunkerMap3D {
     this.inspectMode = false;
     this.overloadAlert = false;
     this.activeHazards = new Set();
+    this.damageByRoom = new Map();
     this.expeditionActive = false;
     this.selectedFloorId = "ALL";
     this.selectedRoomId = (floors[1] || floors[0]).rooms[0].id;
@@ -1565,6 +1623,7 @@ export class BunkerMap3D {
     this.ductMats = [];
     this.animActors = [];
     this.surfaceTrees = [];
+    this.damageSmokePuffs = [];
     this.expansionGroup = new THREE.Group();
     this.expansionSlots = new Map();
     this.lastSlots = [];
@@ -1581,85 +1640,102 @@ export class BunkerMap3D {
     this.scene = new THREE.Scene();
     const w = this.mount.clientWidth || 640;
     const h = this.mount.clientHeight || 420;
-    this.camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 140);
+    this.camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 150);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(w, h);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.16;
     this.mount.appendChild(this.renderer.domElement);
 
-    const amb = new THREE.AmbientLight(0xdff5e5, 0.74);
-    const dir = new THREE.DirectionalLight(0xfff1d6, 0.92);
-    dir.position.set(10, 18, 12);
-    this.scene.add(amb, dir);
+    const hemi = new THREE.HemisphereLight(0xd9ffe4, 0x162119, 0.85);
+    const dir = new THREE.DirectionalLight(0xfff1d6, 1.05);
+    dir.position.set(12, 20, 14);
+    const backDir = new THREE.DirectionalLight(0x63a6ff, 0.36);
+    backDir.position.set(-12, 6, -14);
+    this.scene.add(hemi, dir, backDir);
 
-    this.interiorLight = new THREE.PointLight(0xffe2b0, 0, 8.5, 1.4);
+    this.interiorLight = new THREE.PointLight(0xffe2b0, 0, 9.0, 1.35);
     this.scene.add(this.interiorLight);
 
     this.root = new THREE.Group();
     this.scene.add(this.root);
+
+    this.holoGrid = new THREE.GridHelper(22, 22, 0x3dff72, 0x18301e);
+    this.holoGrid.position.y = -7.6;
+    this.holoGrid.material.transparent = true;
+    this.holoGrid.material.opacity = 0.28;
+    this.root.add(this.holoGrid);
   }
 
   _buildSurface() {
     this.surfaceGroup = new THREE.Group();
     this.surfaceGroup.position.y = 8.4;
 
-    this.surfaceGroundMat = new THREE.MeshStandardMaterial({ color: 0x263123, roughness: 0.95, metalness: 0.05 });
-    const ground = new THREE.Mesh(new THREE.CylinderGeometry(8.6, 9.2, 0.55, 24), this.surfaceGroundMat);
-    ground.position.y = -0.28;
+    this.surfaceGroundMat = new THREE.MeshStandardMaterial({ color: 0x263322, roughness: 0.94, metalness: 0.05 });
+    const ground = new THREE.Mesh(new THREE.CylinderGeometry(8.8, 9.4, 0.6, 28), this.surfaceGroundMat);
+    ground.position.y = -0.3;
     this.surfaceGroup.add(ground);
 
-    this.surfaceHillMat = new THREE.MeshStandardMaterial({ color: 0x2c3627, roughness: 0.95 });
-    const hill = new THREE.Mesh(new THREE.ConeGeometry(4.4, 2.3, 14), this.surfaceHillMat);
-    hill.position.set(0, 1.0, -1.7);
+    this.surfaceHillMat = new THREE.MeshStandardMaterial({ color: 0x2d3828, roughness: 0.95 });
+    const hill = new THREE.Mesh(new THREE.ConeGeometry(4.5, 2.35, 16), this.surfaceHillMat);
+    hill.position.set(0, 1.02, -1.7);
     this.surfaceGroup.add(hill);
 
     const road = new THREE.Mesh(
-      new THREE.BoxGeometry(1.75, 0.06, 5.2),
-      new THREE.MeshStandardMaterial({ color: 0x3f3c35, roughness: 0.92 })
+      new THREE.BoxGeometry(1.78, 0.06, 5.4),
+      new THREE.MeshStandardMaterial({ color: 0x413d35, roughness: 0.92 })
     );
-    road.position.set(0, 0.03, 3.3);
+    road.position.set(0, 0.03, 3.35);
     this.surfaceGroup.add(road);
 
-    const concrete = new THREE.MeshStandardMaterial({ color: 0x626761, roughness: 0.85, metalness: 0.15 });
-    const darkSteel = new THREE.MeshStandardMaterial({ color: 0x2b302d, roughness: 0.55, metalness: 0.65 });
+    const concrete = new THREE.MeshStandardMaterial({ color: 0x676d66, roughness: 0.84, metalness: 0.16 });
+    const darkSteel = new THREE.MeshStandardMaterial({ color: 0x2a2f2c, roughness: 0.5, metalness: 0.68 });
 
-    const portal = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.65, 2.1), concrete);
-    portal.position.set(0, 0.82, 0.25);
+    const portal = new THREE.Mesh(new THREE.BoxGeometry(2.86, 1.7, 2.16), concrete);
+    portal.position.set(0, 0.85, 0.25);
     this.surfaceGroup.add(portal);
 
-    const blastDoor = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.18, 14), darkSteel);
+    const blastDoor = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.64, 0.2, 16), darkSteel);
     blastDoor.rotation.x = Math.PI / 2;
-    blastDoor.position.set(0, 0.72, 1.32);
+    blastDoor.position.set(0, 0.74, 1.35);
     this.surfaceGroup.add(blastDoor);
 
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 2.7, 8), darkSteel);
-    tower.position.set(1.65, 1.35, -0.35);
+    const gateLamp = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 0.1, 0.12),
+      new THREE.MeshBasicMaterial({ color: 0xffd166 })
+    );
+    gateLamp.position.set(0, 1.56, 1.36);
+    this.surfaceGroup.add(gateLamp);
+
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 2.8, 8), darkSteel);
+    tower.position.set(1.65, 1.4, -0.35);
     this.surfaceGroup.add(tower);
 
     this.surfaceRadar = new THREE.Group();
-    this.surfaceRadar.position.set(1.65, 2.75, -0.35);
-    const dish = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.22, 10, 1, true), concrete);
+    this.surfaceRadar.position.set(1.65, 2.85, -0.35);
+    const dish = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.24, 12, 1, true), concrete);
     dish.rotation.z = Math.PI / 2;
     this.surfaceRadar.add(dish);
     this.surfaceGroup.add(this.surfaceRadar);
 
     this.surfaceBeaconMat = new THREE.MeshBasicMaterial({ color: 0x3dff72 });
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 10), this.surfaceBeaconMat);
-    beacon.position.set(1.65, 3.05, -0.35);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), this.surfaceBeaconMat);
+    beacon.position.set(1.65, 3.16, -0.35);
     this.surfaceGroup.add(beacon);
 
     this.expeditionMarker = new THREE.Group();
     this.expeditionMarker.position.set(0, 0.25, 3.8);
-    const expCone = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.55, 8), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+    const expCone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.58, 8), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
     expCone.rotation.x = Math.PI;
     this.expeditionMarker.add(expCone);
     this.expeditionMarker.visible = false;
     this.surfaceGroup.add(this.expeditionMarker);
 
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x453120, roughness: 0.9 });
-    const leafMat1 = new THREE.MeshStandardMaterial({ color: 0x1e4024, roughness: 0.85 });
-    const leafMat2 = new THREE.MeshStandardMaterial({ color: 0x264f2c, roughness: 0.85 });
+    const leafMat1 = new THREE.MeshStandardMaterial({ color: 0x1e4425, roughness: 0.85 });
+    const leafMat2 = new THREE.MeshStandardMaterial({ color: 0x28542f, roughness: 0.85 });
 
     const treeSpots = [
       [-5.6, -2.5], [-4.8, 0.8], [-6.0, 2.4], [-3.8, 3.6], [-2.7, -3.9], [-4.4, -4.6],
@@ -1691,16 +1767,16 @@ export class BunkerMap3D {
       this.surfaceGroup.add(rock);
     });
 
-    const pCount = 120;
+    const pCount = 135;
     const pPos = new Float32Array(pCount * 3);
     for (let i = 0; i < pCount; i++) {
-      pPos[i * 3] = (Math.random() - 0.5) * 14;
+      pPos[i * 3] = (Math.random() - 0.5) * 14.5;
       pPos[i * 3 + 1] = Math.random() * 5.2 + 0.3;
-      pPos[i * 3 + 2] = (Math.random() - 0.5) * 14;
+      pPos[i * 3 + 2] = (Math.random() - 0.5) * 14.5;
     }
     const pGeo = new THREE.BufferGeometry();
     pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
-    this.weatherMat = new THREE.PointsMaterial({ color: 0xc2c8bc, size: 0.12, transparent: true, opacity: 0.28 });
+    this.weatherMat = new THREE.PointsMaterial({ color: 0xc2c8bc, size: 0.13, transparent: true, opacity: 0.28 });
     this.weatherPoints = new THREE.Points(pGeo, this.weatherMat);
     this.surfaceGroup.add(this.weatherPoints);
 
@@ -1714,18 +1790,24 @@ export class BunkerMap3D {
       color: this.themeHex,
       wireframe: true,
       transparent: true,
-      opacity: 0.36
+      opacity: 0.38
     });
     const mainShaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.46, 0.46, totalHeight, 8, 10, true),
+      new THREE.CylinderGeometry(0.46, 0.46, totalHeight, 8, 12, true),
       this.shaftMat
     );
     mainShaft.position.y = 0.4;
     this.root.add(mainShaft);
 
+    this.elevatorCar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.32, 0.55, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.85 })
+    );
+    this.root.add(this.elevatorCar);
+
     const ductCoords = [[-5.1, -3.1], [5.1, -3.1], [-5.1, 3.1], [5.1, 3.1]];
     ductCoords.forEach(([x, z]) => {
-      const dMat = new THREE.LineBasicMaterial({ color: this.themeHex, transparent: true, opacity: 0.22 });
+      const dMat = new THREE.LineBasicMaterial({ color: this.themeHex, transparent: true, opacity: 0.24 });
       this.ductMats.push(dMat);
       const col = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.32, totalHeight, 0.32)), dMat);
       col.position.set(x, 0.4, z);
@@ -1735,11 +1817,11 @@ export class BunkerMap3D {
     this.hazardVisuals = {
       dust: new THREE.Mesh(
         new THREE.BoxGeometry(10.8, 1.4, 7.2),
-        new THREE.MeshBasicMaterial({ color: 0xc27c2e, transparent: true, opacity: 0.24, depthWrite: false })
+        new THREE.MeshBasicMaterial({ color: 0xc27c2e, transparent: true, opacity: 0.26, depthWrite: false })
       ),
       water: new THREE.Mesh(
-        new THREE.BoxGeometry(10.8, 0.45, 7.2),
-        new THREE.MeshBasicMaterial({ color: 0x2b7cb3, transparent: true, opacity: 0.34, depthWrite: false })
+        new THREE.BoxGeometry(10.8, 0.48, 7.2),
+        new THREE.MeshBasicMaterial({ color: 0x2b7cb3, transparent: true, opacity: 0.36, depthWrite: false })
       )
     };
     this.hazardVisuals.dust.position.y = -3.8;
@@ -1752,7 +1834,7 @@ export class BunkerMap3D {
       const fGroup = new THREE.Group();
       fGroup.position.y = floor.yPos;
 
-      const plateMat = new THREE.LineBasicMaterial({ color: this.themeHex, transparent: true, opacity: 0.28 });
+      const plateMat = new THREE.LineBasicMaterial({ color: this.themeHex, transparent: true, opacity: 0.3 });
       const plate = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(11.0, 0.08, 7.4)), plateMat);
       plate.position.y = -0.5;
       fGroup.add(plate);
@@ -1782,12 +1864,31 @@ export class BunkerMap3D {
         fGroup.add(interior);
         roomActors.forEach((a) => this.animActors.push({ actor: a, roomId: room.id }));
 
+        const dmgFx = new THREE.Group();
+        dmgFx.position.set(room.pos[0], room.size[1] * 0.35, room.pos[1]);
+        const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff3b28 });
+        const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), beaconMat);
+        beacon.position.y = 0.55;
+        dmgFx.add(beacon);
+
+        const puffs = [];
+        for (let k = 0; k < 3; k++) {
+          const pMat = new THREE.MeshBasicMaterial({ color: 0xff8a3d, transparent: true, opacity: 0.45, depthWrite: false });
+          const puff = new THREE.Mesh(new THREE.SphereGeometry(0.18 + k * 0.05, 7, 7), pMat);
+          puff.userData = { phase: k * 0.33, ox: (k - 1) * 0.28, oz: ((k % 2) - 0.5) * 0.22 };
+          dmgFx.add(puff);
+          puffs.push(puff);
+        }
+        dmgFx.visible = false;
+        fGroup.add(dmgFx);
+        this.damageSmokePuffs.push({ roomId: room.id, group: dmgFx, beacon, beaconMat, puffs });
+
         const { sprite, mat: labelMat } = makeRoomLabelSprite(room.code, room.short, this.themeHex);
         sprite.position.set(room.pos[0], room.size[1] * 0.5 + 0.52, room.pos[1]);
         fGroup.add(sprite);
         fGroup.add(mesh);
 
-        this.roomEntries.push({ room, floor, mesh, fillMat, edgeMat, sprite, labelMat, interior });
+        this.roomEntries.push({ room, floor, mesh, fillMat, edgeMat, sprite, labelMat, interior, dmgFx });
       });
 
       this.root.add(fGroup);
@@ -1830,7 +1931,6 @@ export class BunkerMap3D {
 
   setShelterSlots(slots = []) {
     if (Array.isArray(slots) && slots.length) this.lastSlots = slots;
-    const activeSlots = this.lastSlots;
     const bpNames = {
       aux_gen: "ГЕНЕРАТОР",
       depot5: "СКЛАД №5",
@@ -1838,10 +1938,9 @@ export class BunkerMap3D {
       quarters: "ЖИЛ. БЛОК"
     };
 
-    activeSlots.forEach((slot) => {
+    this.lastSlots.forEach((slot) => {
       const entry = this.expansionSlots.get(slot.id);
       if (!entry) return;
-
       while (entry.content.children.length) entry.content.remove(entry.content.children[0]);
       if (entry.sprite) {
         entry.group.remove(entry.sprite);
@@ -1852,11 +1951,10 @@ export class BunkerMap3D {
       const bayGeo = new THREE.BoxGeometry(2.1, 1.0, 2.2);
 
       if (slot.state === "rubble") {
-        const wire = new THREE.LineSegments(
+        c.add(new THREE.LineSegments(
           new THREE.EdgesGeometry(bayGeo),
           new THREE.LineBasicMaterial({ color: 0x6b6052, transparent: true, opacity: 0.45 })
-        );
-        c.add(wire);
+        ));
         const rockMat = new THREE.MeshStandardMaterial({ color: 0x4f473d, roughness: 0.95 });
         for (let i = 0; i < 6; i++) {
           const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28 + (i % 3) * 0.08, 0), rockMat);
@@ -1864,31 +1962,25 @@ export class BunkerMap3D {
           c.add(rock);
         }
       } else if (slot.state === "empty") {
-        const wire = new THREE.LineSegments(
+        c.add(new THREE.LineSegments(
           new THREE.EdgesGeometry(bayGeo),
           new THREE.LineBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.85 })
-        );
+        ));
         const pad = new THREE.Mesh(
           new THREE.BoxGeometry(2.0, 0.08, 2.1),
           new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.16 })
         );
         pad.position.y = -0.46;
-        c.add(wire, pad);
+        c.add(pad);
         const { sprite } = makeRoomLabelSprite(slot.code, "СТРОЙКА", 0xffd166);
         sprite.position.set(0, 0.95, 0);
         entry.group.add(sprite);
         entry.sprite = sprite;
       } else if (slot.state === "built") {
-        const shell = new THREE.Mesh(
-          bayGeo,
-          new THREE.MeshBasicMaterial({ color: this.themeHex, transparent: true, opacity: 0.16 })
+        c.add(
+          new THREE.Mesh(bayGeo, new THREE.MeshBasicMaterial({ color: this.themeHex, transparent: true, opacity: 0.16 })),
+          new THREE.LineSegments(new THREE.EdgesGeometry(bayGeo), new THREE.LineBasicMaterial({ color: this.themeHex, transparent: true, opacity: 0.95 }))
         );
-        const edges = new THREE.LineSegments(
-          new THREE.EdgesGeometry(bayGeo),
-          new THREE.LineBasicMaterial({ color: this.themeHex, transparent: true, opacity: 0.95 })
-        );
-        c.add(shell, edges);
-
         if (slot.building === "aux_gen") {
           const genMat = new THREE.MeshStandardMaterial({ color: 0xffb62e, emissive: 0x8f5900, roughness: 0.4 });
           [-0.45, 0.45].forEach((gx) => {
@@ -1918,7 +2010,6 @@ export class BunkerMap3D {
             c.add(blk);
           });
         }
-
         const { sprite } = makeRoomLabelSprite(slot.code, bpNames[slot.building] || "МОДУЛЬ", this.themeHex);
         sprite.position.set(0, 0.98, 0);
         entry.group.add(sprite);
@@ -1929,6 +2020,19 @@ export class BunkerMap3D {
     this.refreshHighlights();
   }
 
+  setDamageMap(healthByNode = {}) {
+    this.damageByRoom.clear();
+    Object.entries(healthByNode).forEach(([nodeId, hp]) => {
+      const rooms = DAMAGE_NODE_TO_ROOMS[nodeId];
+      if (!rooms) return;
+      rooms.forEach((rid) => {
+        const prev = this.damageByRoom.has(rid) ? this.damageByRoom.get(rid) : 100;
+        this.damageByRoom.set(rid, Math.min(prev, hp));
+      });
+    });
+    this.refreshHighlights();
+  }
+
   setSurfaceSeason(seasonId) {
     this.surfaceSeason = seasonId || "normal";
     if (!this.surfaceGroundMat) return;
@@ -1936,22 +2040,22 @@ export class BunkerMap3D {
       this.surfaceGroundMat.color.setHex(0x5c3e24);
       this.surfaceHillMat.color.setHex(0x634529);
       this.weatherMat.color.setHex(0xd9934c);
-      this.weatherMat.opacity = 0.62;
+      this.weatherMat.opacity = 0.65;
     } else if (seasonId === "frost") {
       this.surfaceGroundMat.color.setHex(0x3a5161);
       this.surfaceHillMat.color.setHex(0x4b6273);
       this.weatherMat.color.setHex(0xe8f6ff);
-      this.weatherMat.opacity = 0.7;
+      this.weatherMat.opacity = 0.72;
     } else if (seasonId === "influx") {
       this.surfaceGroundMat.color.setHex(0x353b29);
       this.surfaceHillMat.color.setHex(0x3a402e);
       this.weatherMat.color.setHex(0xc8cfb8);
-      this.weatherMat.opacity = 0.28;
+      this.weatherMat.opacity = 0.3;
     } else {
-      this.surfaceGroundMat.color.setHex(0x263123);
-      this.surfaceHillMat.color.setHex(0x2c3627);
+      this.surfaceGroundMat.color.setHex(0x263322);
+      this.surfaceHillMat.color.setHex(0x2d3828);
       this.weatherMat.color.setHex(0xc2c8bc);
-      this.weatherMat.opacity = 0.26;
+      this.weatherMat.opacity = 0.28;
     }
   }
 
@@ -2052,7 +2156,7 @@ export class BunkerMap3D {
         this.distance = 4.6;
         this.pitch = 0.56;
         this.interiorLight.position.set(entry.room.pos[0], entry.floor.yPos + 1.35, entry.room.pos[1] + 0.6);
-        this.interiorLight.intensity = 6.5;
+        this.interiorLight.intensity = 6.8;
         return;
       }
     }
@@ -2086,9 +2190,7 @@ export class BunkerMap3D {
 
   setInspectMode(flag) {
     this.inspectMode = Boolean(flag);
-    if (this.inspectMode && this.selectedFloorId === "SURFACE") {
-      this.selectedFloorId = "ALL";
-    }
+    if (this.inspectMode && this.selectedFloorId === "SURFACE") this.selectedFloorId = "ALL";
     this._updateFocusTarget();
     this.refreshHighlights();
   }
@@ -2136,23 +2238,21 @@ export class BunkerMap3D {
   }
 
   refreshHighlights() {
-    const warnHex = 0xff7a33;
+    const warnHex = 0xff9a2e;
     const dangerHex = 0xff3b28;
     const isSurf = this.selectedFloorId === "SURFACE";
 
     this.floorGroups.forEach(({ plateMat }, flId) => {
-      if (this.inspectMode || isSurf) {
-        plateMat.opacity = 0.05;
-      } else {
-        const activeFloor = this.selectedFloorId === "ALL" || this.selectedFloorId === flId;
-        plateMat.opacity = activeFloor ? 0.34 : 0.06;
-      }
+      if (this.inspectMode || isSurf) plateMat.opacity = 0.05;
+      else plateMat.opacity = this.selectedFloorId === "ALL" || this.selectedFloorId === flId ? 0.36 : 0.06;
+
       if (flId === "L0" && this.activeHazards.has("security")) plateMat.color.setHex(dangerHex);
       else if (flId === "L3" && this.activeHazards.has("quarters")) plateMat.color.setHex(dangerHex);
       else plateMat.color.setHex(this.themeHex);
     });
 
-    this.shaftMat.opacity = this.inspectMode || isSurf ? 0.08 : 0.36;
+    this.shaftMat.opacity = this.inspectMode || isSurf ? 0.08 : 0.38;
+    if (this.elevatorCar) this.elevatorCar.visible = !this.inspectMode && !isSurf;
 
     this.expansionSlots.forEach((entry) => {
       const matchFloor = this.selectedFloorId === "ALL" || this.selectedFloorId === entry.def.floorId;
@@ -2163,14 +2263,21 @@ export class BunkerMap3D {
     this.roomEntries.forEach((entry) => {
       const inFocusFloor = this.selectedFloorId === "ALL" || this.selectedFloorId === entry.floor.id;
       const isSelected = entry.room.id === this.selectedRoomId;
+      const dmgHp = this.damageByRoom.has(entry.room.id) ? this.damageByRoom.get(entry.room.id) : 100;
+
       let baseColor = entry.room.alertLevel === "warn" ? warnHex : this.themeHex;
+      if (dmgHp < 60) baseColor = dangerHex;
+      else if (dmgHp < 88) baseColor = warnHex;
 
       if (this.activeHazards.has("security") && entry.floor.id === "L0") baseColor = dangerHex;
       if (this.activeHazards.has("quarters") && entry.room.id === "quarters_north") baseColor = dangerHex;
       if (this.activeHazards.has("archive") && ["national_archive", "cryo_server"].includes(entry.room.id)) baseColor = dangerHex;
 
-      entry.fillMat.color.setHex(isSelected ? this.themeHex : baseColor);
-      entry.edgeMat.color.setHex(isSelected ? this.themeHex : baseColor);
+      const isDamaged = dmgHp < 88 || baseColor === dangerHex;
+      if (entry.dmgFx) entry.dmgFx.visible = !isSurf && inFocusFloor && isDamaged;
+
+      entry.fillMat.color.setHex(isSelected && !isDamaged ? this.themeHex : baseColor);
+      entry.edgeMat.color.setHex(isSelected && !isDamaged ? this.themeHex : baseColor);
       entry.labelMat.color.setHex(isSelected ? 0xffffff : baseColor);
 
       if (this.inspectMode) {
@@ -2189,16 +2296,16 @@ export class BunkerMap3D {
           entry.fillMat.opacity = this.selectedFloorId !== "ALL" ? 0.08 : 0.5;
           entry.edgeMat.opacity = 1.0;
         } else if (inFocusFloor) {
-          entry.fillMat.opacity = 0.14;
-          entry.edgeMat.opacity = 0.78;
+          entry.fillMat.opacity = isDamaged ? 0.34 : 0.14;
+          entry.edgeMat.opacity = isDamaged ? 1.0 : 0.78;
         } else {
           entry.fillMat.opacity = 0.02;
           entry.edgeMat.opacity = 0.12;
         }
         entry.sprite.visible =
-          this.labelsVisible && (isSelected || (this.selectedFloorId !== "ALL" && inFocusFloor));
+          this.labelsVisible && (isSelected || isDamaged || (this.selectedFloorId !== "ALL" && inFocusFloor));
       }
-      entry.labelMat.opacity = isSelected ? 1.0 : 0.78;
+      entry.labelMat.opacity = isSelected || isDamaged ? 1.0 : 0.78;
     });
   }
 
@@ -2230,6 +2337,10 @@ export class BunkerMap3D {
       this.camera.position.set(cx, cy, cz);
       this.camera.lookAt(this.currentCenter);
 
+      if (this.elevatorCar && this.elevatorCar.visible) {
+        this.elevatorCar.position.y = Math.sin(t * 0.00075) * 6.0;
+      }
+
       if (this.surfaceRadar) this.surfaceRadar.rotation.y = t * 0.0012;
       if (this.surfaceBeaconMat) {
         const alertOn = this.overloadAlert || this.activeHazards.size > 0;
@@ -2241,27 +2352,39 @@ export class BunkerMap3D {
       if (this.weatherPoints) {
         const pos = this.weatherPoints.geometry.attributes.position;
         const speedY = this.surfaceSeason === "frost" ? 0.022 : this.surfaceSeason === "dust" ? 0.01 : 0.008;
-        const driftX = this.surfaceSeason === "dust" ? 0.045 : 0.006;
+        const driftX = this.surfaceSeason === "dust" ? 0.048 : 0.006;
         for (let i = 0; i < pos.count; i++) {
           let y = pos.getY(i) - speedY;
           let x = pos.getX(i) + driftX;
           if (y < 0.15) y = 5.2;
-          if (x > 7) x = -7;
+          if (x > 7.2) x = -7.2;
           pos.setY(i, y);
           pos.setX(i, x);
         }
         pos.needsUpdate = true;
       }
       this.surfaceTrees.forEach((tr) => {
-        const wind = this.surfaceSeason === "dust" ? 0.08 : 0.035;
+        const wind = this.surfaceSeason === "dust" ? 0.085 : 0.035;
         tr.rotation.z = Math.sin(t * 0.0016 + tr.userData.phase) * wind;
+      });
+
+      this.damageSmokePuffs.forEach(({ group, beacon, beaconMat, puffs }) => {
+        if (!group.visible) return;
+        beacon.rotation.y = t * 0.004;
+        beaconMat.color.setHex(Math.sin(t * 0.016) > 0 ? 0xff3b28 : 0xffb62e);
+        puffs.forEach((p) => {
+          const cyc = (t * 0.0008 + p.userData.phase) % 1;
+          p.position.set(p.userData.ox + Math.sin(t * 0.003 + cyc * 6) * 0.08, 0.15 + cyc * 1.1, p.userData.oz);
+          p.scale.setScalar(0.65 + cyc * 1.25);
+          p.material.opacity = Math.sin(cyc * Math.PI) * 0.52;
+        });
       });
 
       this.animActors.forEach(({ actor, roomId }) => {
         if (roomId !== this.selectedRoomId) return;
         const ud = actor.userData;
         if (ud.isReactorCore) {
-          const pulse = 1.1 + Math.sin(t * (this.overloadAlert ? 0.02 : 0.005)) * 0.4;
+          const pulse = 1.2 + Math.sin(t * (this.overloadAlert ? 0.022 : 0.005)) * 0.45;
           actor.material.emissiveIntensity = pulse;
           actor.material.color.setHex(this.overloadAlert ? 0xff3b28 : 0x3dff72);
           actor.material.emissive.setHex(this.overloadAlert ? 0xff1e0e : 0x29c956);

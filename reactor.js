@@ -21,6 +21,99 @@ const FALLBACK_OVERLOAD = {
 const REACTOR_CIRCUITS = DATA.REACTOR_CONFIG?.circuits?.length ? DATA.REACTOR_CONFIG.circuits : FALLBACK_CIRCUITS;
 const OVERLOAD_EFFECTS = DATA.OVERLOAD_EFFECTS || FALLBACK_OVERLOAD;
 
+export const REACTOR_ENDINGS = {
+  core: {
+    tag: "АВАРИЯ // КОД: ЧЕРНОБЫЛЬ-4",
+    title: "РАСПЛАВ АКТИВНОЙ ЗОНЫ",
+    reason: "Температура в активной зоне вышла за критический предел. Топливные сборки расплавились и прожгли нижнюю плиту яруса -4.",
+    stat1: "АКТИВНАЯ ЗОНА: РАСПЛАВЛЕНА",
+    stat2: "СТАТУС ГРК-01: ПОТЕРЯН"
+  },
+  pressure: {
+    tag: "АВАРИЯ // КОД: ГИДРОРАЗРЫВ-1К",
+    title: "РАЗРЫВ КОРПУСА 1-ГО КОНТУРА",
+    reason: "Избыточное давление сорвало фланцы компенсатора и разорвало корпус реактора. Парогазовая волна уничтожила машинный зал.",
+    stat1: "ДАВЛЕНИЕ: > 245 АТМ",
+    stat2: "ГЕРМЕТИЧНОСТЬ: ПРОБИТА"
+  },
+  turbine: {
+    tag: "АВАРИЯ // КОД: РАЗНОС-ТГ",
+    title: "ВЗРЫВ ТУРБОГЕНЕРАТОРОВ ТГ-1 / ТГ-2",
+    reason: "Ротор турбины разогнался выше 3650 об/мин. Оторвавшиеся лопатки пробили кожух, перерубили главные шины и обесточили комплекс.",
+    stat1: "ОБОРОТЫ: КРИТИЧЕСКИЙ РАЗНОС",
+    stat2: "ЭНЕРГОСЕТЬ: УНИЧТОЖЕНА"
+  },
+  dryout: {
+    tag: "АВАРИЯ // КОД: СУХОЙ-ПГ",
+    title: "ВЫКИПАНИЕ ПАРОГЕНЕРАТОРА",
+    reason: "Второй контур остался без воды при раскалённом ядре. Трубки теплообменника лопнули, вызвав тепловой удар по нижним ярусам.",
+    stat1: "УРОВЕНЬ ПГ: 0% (ОСУШЕНИЕ)",
+    stat2: "ТЕПЛООБМЕННИК: РАЗРУШЕН"
+  },
+  radiation: {
+    tag: "АВАРИЯ // КОД: ГАММА-СБРОС",
+    title: "РАДИАЦИОННЫЙ ВЫБРОС ЯРУСА -4",
+    reason: "Неконтролируемая течь теплоносителя и отказ защиты подняли фон в вентиляционных шахтах до смертельных значений.",
+    stat1: "ФОН ЯРУСА -4: > 14 МЗВ/Ч",
+    stat2: "ЭВАКУАЦИЯ: НЕВОЗМОЖНА"
+  },
+  filtration: {
+    tag: "КОНЦОВКА // ПЕРЕГРУЗ ФИЛЬТРОВ",
+    title: "ПЫЛЕВОЙ ПРОРЫВ ЯРУСА -4",
+    reason: "Разгон вытяжных турбин и реверс сорвали угольные кассеты. Радиоактивная пыль с поверхности заполнила все жилые ярусы.",
+    stat1: "ВОЗДУХ: НЕПРИГОДЕН",
+    stat2: "ФИЛЬТРАЦИЯ: СОРВАНА"
+  },
+  water: {
+    tag: "КОНЦОВКА // ГИДРОУДАР -5",
+    title: "ЗАТОПЛЕНИЕ НИЖНИХ ЯРУСОВ",
+    reason: "Сверхдавление в артезианской магистрали разорвало задвижки яруса -5. Скважина затопила архив и подступила к шинам реактора.",
+    stat1: "ЯРУС -5: ЗАТОПЛЕН",
+    stat2: "СКВАЖИНА: НЕУПРАВЛЯЕМА"
+  },
+  security: {
+    tag: "КОНЦОВКА // ОТКАЗ ШЛЮЗА-01",
+    title: "РАЗГЕРМЕТИЗАЦИЯ ПЕРИМЕТРА",
+    reason: "Перегрузка силовых замков выжгла гидравлику главных гермоворот. Шлюз-01 заклинило в открытом положении перед внешним фоном.",
+    stat1: "ШЛЮЗ-01: РАЗГЕРМЕТИЗИРОВАН",
+    stat2: "ПЕРИМЕТР: ОТКРЫТ"
+  },
+  hydroponics: {
+    tag: "КОНЦОВКА // ВЫГОРАНИЕ ОРАНЖЕРЕИ",
+    title: "ПОЖАР ГИДРОПОНИКИ И МЕДБЛОКА",
+    reason: "Скачок мощности на фитолампах воспламенил оранжерею яруса -3. Комплекс остался без запасов пищи и медикаментов.",
+    stat1: "УРОЖАЙ: УНИЧТОЖЕН",
+    stat2: "МЕДБЛОК: ОБЕСТОЧЕН"
+  },
+  quarters: {
+    tag: "КОНЦОВКА // КОРОТКОЕ ЗАМЫКАНИЕ",
+    title: "БЛЭКАУТ ЖИЛОГО СЕКТОРА",
+    reason: "Перегрузка магистрали жилого яруса расплавила кабель-каналы. 320 обитателей оказались в темноте и без отопления.",
+    stat1: "ЖИЛОЙ ЯРУС: ПОЖАР ШИН",
+    stat2: "МОРАЛЬ: КОЛЛАПС"
+  },
+  archive: {
+    tag: "КОНЦОВКА // ПОТЕРЯ «ЛЕТОПИСИ»",
+    title: "ВЫГОРАНИЕ АРХИВА И ОМЕГИ",
+    reason: "Критический скачок напряжения на серверах яруса -5 размагнитил все ленты «Летописи» и уничтожил протоколы преемственности.",
+    stat1: "АРХИВ ФУЛ: СТЁРТ",
+    stat2: "СЕКТОР ОМЕГА: ПОТЕРЯН"
+  }
+};
+
+export const NODE_TO_MAP_TARGET = {
+  core: { floorId: "L4", roomId: "reactor_core" },
+  pzr: { floorId: "L4", roomId: "reactor_core" },
+  pumps: { floorId: "L4", roomId: "reactor_core" },
+  hx: { floorId: "L4", roomId: "reactor_core" },
+  turbine: { floorId: "L4", roomId: "robot_bay" },
+  well: { floorId: "L5", roomId: "deep_well" },
+  air: { floorId: "L3", roomId: "hydroponics" },
+  airlock: { floorId: "L0", roomId: "airlock_main" },
+  quarters: { floorId: "L3", roomId: "quarters_north" },
+  archive: { floorId: "L5", roomId: "national_archive" }
+};
+
 const DEFAULT_SWITCHES = {
   gcn1a: true, gcn1b: true, gcnRes: false, eccs: false, boron: false, loopIsolate: false,
   pzrHeat: false, pzrSpray: false, np2a: true, np2b: false, wellPump: true, drainL5: false,
@@ -79,7 +172,7 @@ export const REALISTIC_SCENARIOS = [
   {
     id: "cold_start",
     title: "1. Холодный пуск",
-    desc: "Ядро заглушено. Поднимите СУЗ, прогрейте активную зону выше 260°C, выведите турбины на ~3000 об/мин, включите синхронизацию сети и выровняйте нагрузку 6 ярусов.",
+    desc: "Ядро заглушено. Поднимите стержни СУЗ, откройте ГПЗ, прогрейте ядро выше 260°C, выведите турбины на ~3000 об/мин и включите синхронизацию 50 Гц.",
     maxPower: 100,
     overrides: {},
     init: {
@@ -98,7 +191,7 @@ export const REALISTIC_SCENARIOS = [
   {
     id: "dust_storm",
     title: "3. Пылевая буря",
-    desc: "Пылевая буря на поверхности: фильтрации -4 нужно минимум 26 ед., лимит энергосети урезан до 94 ед. Утверждённый профиль сохраняется при переключении вкладок.",
+    desc: "Буря на поверхности: фильтрации -4 нужно минимум 26 ед., лимит энергосети урезан до 94 ед. Утверждённый профиль сохраняется при переключении вкладок.",
     maxPower: 94,
     overrides: { filtration: { minSafe: 26, optimal: 28 }, quarters: { minSafe: 10, optimal: 14 }, archive: { minSafe: 6, optimal: 10 } },
     init: { rods: [46, 46, 46, 46], flux: 59, coreTemp: 318, pressure: 150, sgLevel: 70, xenon: 12, boronConc: 0, rpm: 3000 }
@@ -114,7 +207,7 @@ export const REALISTIC_SCENARIOS = [
   {
     id: "well_surge",
     title: "5. Гидроудар -5",
-    desc: "Прорыв на артезианской скважине: давление критическое, парогенератор переливается, узел -5 повреждён. Откройте БРУ-А и Дренаж -5, затем почините скважину.",
+    desc: "Прорыв на артезианской скважине: давление критическое, парогенератор переливается, узел -5 повреждён (видно на 3D-карте). Откройте БРУ-А и Дренаж -5, затем почините скважину.",
     maxPower: 96,
     overrides: { water: { minSafe: 20, optimal: 24 } },
     init: {
@@ -136,7 +229,7 @@ export const REALISTIC_SCENARIOS = [
   {
     id: "rad_leak",
     title: "7. Течь 1-го контура",
-    desc: "Разгерметизация петли теплообменника: падает давление, растёт температура и радиация. Включите САОЗ, изолируйте петлю и почините теплообменник.",
+    desc: "Разгерметизация петли теплообменника: падает давление, растёт температура и фон. Включите САОЗ, изолируйте петлю и почините теплообменник.",
     maxPower: 92,
     overrides: { hydroponics: { minSafe: 18, optimal: 22 } },
     init: {
@@ -185,6 +278,8 @@ export class ReactorConsole {
     this.mount = mount;
     this.onSound = options.onSound || (() => {});
     this.onHazardsChange = options.onHazardsChange || (() => {});
+    this.onDamageChange = options.onDamageChange || (() => {});
+    this.onOpenMapNode = options.onOpenMapNode || null;
     this.onEnding = options.onEnding || (() => {});
     this.onCommit = options.onCommit || (() => {});
 
@@ -202,6 +297,10 @@ export class ReactorConsole {
 
     this._loadScenario(1);
     this._bindEvents();
+  }
+
+  getHealthSnapshot() {
+    return { ...this.health };
   }
 
   _pushLog(text, level = "info") {
@@ -258,10 +357,12 @@ export class ReactorConsole {
     this.primaryLeak = Boolean(ini.primaryLeakActive);
     this.wellSurge = Boolean(ini.wellSurgeActive);
     this.meltdownTimer = null;
+    this.meltdownReason = "core";
     this.repairCooldown = 0;
 
     this.logs = [];
     this._pushLog(`Загружен режим: ${scen.title}.`, "info");
+    this.onDamageChange({ ...this.health });
   }
 
   getActiveCircuits() {
@@ -301,6 +402,15 @@ export class ReactorConsole {
     if ((this.switches.airReverse || this.health.air < 55) && !ids.includes("filtration")) ids.push("filtration");
     if ((this.pressure > 198 || this.sgLevel > 92 || this.health.well < 55) && !ids.includes("water")) ids.push("water");
     return ids;
+  }
+
+  _detectCriticalFailure() {
+    if (this.coreTemp >= 675 || this.health.core <= 6) return "core";
+    if (this.pressure >= 245 || this.health.pzr <= 6) return "pressure";
+    if (this.rpm >= 3680 || this.health.turbine <= 6) return "turbine";
+    if ((this.sgLevel <= 4 && this.coreTemp >= 460) || this.health.hx <= 6) return "dryout";
+    if (this.radiation >= 14.0) return "radiation";
+    return null;
   }
 
   _physicsStep() {
@@ -356,19 +466,19 @@ export class ReactorConsole {
     if (this.wellSurge && this.health.well < 85 && !s.drainL5) targetPress += 34;
     this.pressure += (clamp(targetPress, 15, 290) - this.pressure) * 0.16;
 
-    const steamAvail = s.valveOut && this.coreTemp > 210 ? clamp((this.coreTemp - 180) / 145, 0, 1.35) : 0;
+    const steamAvail = s.valveOut && this.coreTemp > 210 ? clamp((this.coreTemp - 180) / 145, 0, 1.4) : 0;
     const activeTgs = (s.tg1 ? 1 : 0) + (s.tg2 ? 1 : 0);
     let targetRpm = 0;
     if (activeTgs > 0 && steamAvail > 0) {
       targetRpm = 2960 * steamAvail * (s.bypass ? 0.82 : 1.04) - Math.max(0, used - 105) * 8;
     }
-    this.rpm += (clamp(targetRpm, 0, 3900) - this.rpm) * 0.15;
+    this.rpm += (clamp(targetRpm, 0, 3950) - this.rpm) * 0.15;
     const cap = this.getCapacity();
     this.freqHz = s.gridSync && cap > 0 ? clamp(this.rpm / 60 - Math.max(0, used - cap) * 0.08, 0, 65) : this.rpm / 60;
 
     const leakRad = this.primaryLeak && !s.loopIsolate && this.health.hx < 85 ? 2.8 : 0;
-    const tempRad = this.coreTemp > 460 ? (this.coreTemp - 460) * 0.08 : 0;
-    this.radiation = Math.max(0.12, 0.18 + leakRad + tempRad + (s.airReverse ? 1.9 : 0));
+    const tempRad = this.coreTemp > 460 ? (this.coreTemp - 460) * 0.085 : 0;
+    this.radiation = Math.max(0.12, 0.18 + leakRad + tempRad + (s.airReverse ? 2.2 : 0));
 
     if (this.coreTemp > 520) this.health.core = clamp(this.health.core - 3.6 * dt, 0, 100);
     if (this.pressure > 200) {
@@ -387,31 +497,36 @@ export class ReactorConsole {
 
     [["filtration", "air"], ["water", "well"], ["security", "airlock"], ["quarters", "quarters"], ["archive", "archive"]].forEach(([cid, nid]) => {
       const ov = OVERLOAD_EFFECTS[cid];
-      if (ov && this.circuits[cid] >= ov.threshold) this.health[nid] = clamp(this.health[nid] - 2.5 * dt, 0, 100);
+      if (ov && this.circuits[cid] >= ov.threshold) this.health[nid] = clamp(this.health[nid] - 2.6 * dt, 0, 100);
     });
-    if (s.airReverse) this.health.air = clamp(this.health.air - 3.4 * dt, 0, 100);
+    if (s.airReverse) this.health.air = clamp(this.health.air - 3.5 * dt, 0, 100);
 
-    const critical = this.coreTemp >= 670 || this.health.core <= 8 || this.pressure >= 245;
-    if (critical) {
+    const critKey = this._detectCriticalFailure();
+    if (critKey) {
+      this.meltdownReason = critKey;
       if (this.meltdownTimer === null) {
         this.meltdownTimer = 15.0;
         this.onSound("alarm");
-        this._pushLog("КРИТИЧЕСКАЯ ТРЕВОГА! Жмите АЗ-5, САОЗ и ВПРЫСК БОРА!", "crit");
+        this._pushLog(`КРИТИЧЕСКАЯ ТРЕВОГА (${REACTOR_ENDINGS[critKey]?.title})! Жмите АЗ-5 / САОЗ / БОР!`, "crit");
       } else {
         this.meltdownTimer = Math.max(0, this.meltdownTimer - dt);
         if (this.meltdownTimer <= 0) {
           this.stop();
-          this.onEnding("core", `Аварийный расплав активной зоны: ${Math.round(this.coreTemp)}°C, давление ${Math.round(this.pressure)} атм.`);
+          this.onEnding(
+            critKey,
+            `${REACTOR_ENDINGS[critKey]?.reason || ""} (Ядро: ${Math.round(this.coreTemp)}°C, Давление: ${Math.round(this.pressure)} атм, Турбины: ${Math.round(this.rpm)} об/мин.)`
+          );
           return;
         }
       }
     } else if (this.meltdownTimer !== null) {
       this.meltdownTimer = null;
-      this._pushLog("Параметры уведены из зоны расплава. Таймер аварии снят.", "ok");
+      this._pushLog("Параметры выведены из критической зоны. Таймер аварии снят.", "ok");
     }
 
     const hazards = this.getActiveHazardIds();
-    this.onHazardsChange(hazards, critical || this.coreTemp > 470 || hazards.length > 0);
+    this.onHazardsChange(hazards, Boolean(critKey) || this.coreTemp > 470 || hazards.length > 0);
+    this.onDamageChange({ ...this.health });
     this._updateLiveDOM(hazards);
   }
 
@@ -442,7 +557,8 @@ export class ReactorConsole {
     if (banner) {
       if (this.meltdownTimer !== null) {
         banner.classList.remove("hidden");
-        banner.textContent = `УГРОЗА РАСПЛАВА ЯДРА: ${this.meltdownTimer.toFixed(1)} СЕК — ЖМИТЕ АЗ-5 / САОЗ / БОР!`;
+        const title = REACTOR_ENDINGS[this.meltdownReason]?.title || "КРИТИЧЕСКАЯ АВАРИЯ";
+        banner.textContent = `${title}: ${this.meltdownTimer.toFixed(1)} СЕК — ЖМИТЕ АЗ-5 / САОЗ / БОР!`;
       } else {
         banner.classList.add("hidden");
       }
@@ -468,7 +584,7 @@ export class ReactorConsole {
       repBtn.disabled = nodeHp >= 100 || this.repairCooldown > 0;
       repBtn.textContent = this.repairCooldown > 0
         ? `РЕМОНТ (${Math.ceil(this.repairCooldown)}с)`
-        : nodeHp >= 100 ? "УЗЕЛ ИСПРАВЕН" : "РЕМОНТ УЗЛА (+35%)";
+        : nodeHp >= 100 ? "УЗЕЛ ИСПРАВЕН" : "РЕМОНТ (+35%)";
     }
   }
 
@@ -534,7 +650,7 @@ export class ReactorConsole {
         this.keyUnlocked = !this.keyUnlocked;
         this.onSound("switch");
         this._pushLog(
-          this.keyUnlocked ? "КЛЮЧ ПОВЁРНУТ: аппаратные ограничители сняты." : "КЛЮЧ ЗАКРЫТ: блокировка восстановлена.",
+          this.keyUnlocked ? "КЛЮЧ ПОВЁРНУТ: аппаратные ограничители сняты." : "КЛЮЧ ЗАКРЫТ: защита восстановлена.",
           this.keyUnlocked ? "warn" : "ok"
         );
         this.render();
@@ -552,6 +668,7 @@ export class ReactorConsole {
         if (id === "gridSync" && nextVal && (this.rpm < 2650 || this.rpm > 3350)) {
           this.onSound("alarm");
           this.health.turbine = clamp(this.health.turbine - 14, 0, 100);
+          this.onDamageChange({ ...this.health });
           this._pushLog(`Синхронизация сорвана (${Math.round(this.rpm)} об/мин)! Удар по турбине (-14%).`, "crit");
           this._setFeedback("СБОЙ СИНХРОНИЗАЦИИ: выведите турбины в коридор 2700–3300 об/мин!", "is-err");
           return;
@@ -565,12 +682,18 @@ export class ReactorConsole {
         this.rods = this.rods.map((v) => clamp(v + delta, 0, cap));
         this.onSound("switch");
         this.render();
+      } else if (act === "open-map-node") {
+        if (this.onOpenMapNode) {
+          this.onSound("switch");
+          this.onOpenMapNode(this.selectedNode);
+        }
       } else if (act === "repair") {
         if (this.repairCooldown > 0 || this.health[this.selectedNode] >= 100) return;
         this.health[this.selectedNode] = clamp(this.health[this.selectedNode] + 35, 0, 100);
         this.repairCooldown = 4.0;
         if (this.selectedNode === "hx" && this.health.hx >= 85) this.primaryLeak = false;
         if (this.selectedNode === "well" && this.health.well >= 85) this.wellSurge = false;
+        this.onDamageChange({ ...this.health });
         this.onSound("confirm");
         this._pushLog(`Восстановлен узел «${NODE_META[this.selectedNode].name}» (+35%).`, "ok");
         this.render();
@@ -773,7 +896,7 @@ export class ReactorConsole {
 
         <div class="rc-col-right">
           <div class="rc-group">
-            <div class="rc-group-title">ВНУТРЕННЯЯ КАРТА ПОВРЕЖДЕНИЙ (КЛИК ПО УЗЛУ ДЛЯ РЕМОНТА)</div>
+            <div class="rc-group-title">КАРТА ПОВРЕЖДЕНИЙ (СИНХРОНИЗИРОВАНА С 3D-КАРТОЙ БУНКЕРА)</div>
             <svg viewBox="0 0 420 215" class="rc-dmg-svg">
               <line x1="210" y1="28" x2="210" y2="185" stroke="#2d4432" stroke-width="3"/>
               <line x1="65" y1="106" x2="355" y2="106" stroke="#2d4432" stroke-width="3"/>
@@ -799,7 +922,10 @@ export class ReactorConsole {
                 <strong>${selMeta.name} — <span id="rc-node-hp">${Math.round(this.health[this.selectedNode])}%</span></strong>
                 <p>${selMeta.desc}</p>
               </div>
-              <button type="button" class="hw-btn" data-rc-act="repair">РЕМОНТ УЗЛА (+35%)</button>
+              <div class="rc-node-btns">
+                ${this.onOpenMapNode ? `<button type="button" class="hw-btn" data-rc-act="open-map-node">НА 3D-КАРТЕ</button>` : ""}
+                <button type="button" class="hw-btn" data-rc-act="repair">РЕМОНТ (+35%)</button>
+              </div>
             </div>
           </div>
 
@@ -841,6 +967,7 @@ export class ReactorConsole {
   start() {
     this.render();
     this._startScope();
+    this.onDamageChange({ ...this.health });
     if (this.tickTimer) return;
     this.tickTimer = setInterval(() => this._physicsStep(), 350);
   }

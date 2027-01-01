@@ -215,7 +215,10 @@ export class ShelterSimulator {
     this.onSlotsChange = options.onSlotsChange || (() => {});
     this.onOpenResident = options.onOpenResident || (() => {});
     this.onOpenMapRoom = options.onOpenMapRoom || (() => {});
+    this.onOpenReactor = options.onOpenReactor || null;
     this.isValentineMode = Boolean(options.isValentineMode);
+    this.reactorHazards = [];
+    this.reactorDamagedCount = 0;
     this.timerId = null;
     this.speed = 1;
     this.state = this._loadState();
@@ -260,7 +263,7 @@ export class ShelterSimulator {
       ],
       logs: [
         `СИСТЕМА УПРАВЛЕНИЯ ГРК-01 ЗАПУЩЕНА${prestige > 0 ? ` (РАСШИРЕНИЕ ×${prestige + 1})` : ""}.`,
-        "Назначайте смены, расчищайте завалы для новых отсеков (они появятся на 3D-карте) и следите за ЧП."
+        "Назначайте смены, стройте модули (отображаются на 3D-карте) и следите за ЧП и реактором."
       ],
       rooms
     };
@@ -292,6 +295,12 @@ export class ShelterSimulator {
   setValentineMode(flag) {
     this.isValentineMode = Boolean(flag);
     if (this.timerId) this.render();
+  }
+
+  setReactorStatus(hazards = [], healthMap = {}) {
+    this.reactorHazards = Array.isArray(hazards) ? hazards : [];
+    this.reactorDamagedCount = Object.values(healthMap || {}).filter((hp) => hp < 80).length;
+    if (this.timerId) this._updateReactorBanner();
   }
 
   getSummary() {
@@ -607,15 +616,17 @@ export class ShelterSimulator {
       this.state.d4cCooldown = Math.max(0, this.state.d4cCooldown - step);
     }
 
+    const reactorStress = 1 + this.reactorHazards.length * 0.25 + this.reactorDamagedCount * 0.08;
     const genBonus = Math.max(0.65, 1 - this._countBuilding("aux_gen") * 0.1);
     const totalLevels = Object.values(this.state.rooms).reduce((s, r) => s + r.level, 0);
-    this.state.power = clamp(this.state.power - (0.3 + totalLevels * 0.03) * diff.drainMult * season.powerDrain * genBonus * step, 0, 100);
-    this.state.water = clamp(this.state.water - 0.35 * diff.drainMult * season.waterDrain * step, 0, 100);
+    this.state.power = clamp(this.state.power - (0.3 + totalLevels * 0.03) * diff.drainMult * season.powerDrain * genBonus * reactorStress * step, 0, 100);
+    this.state.water = clamp(this.state.water - 0.35 * diff.drainMult * season.waterDrain * (this.reactorHazards.includes("water") ? 1.5 : 1) * step, 0, 100);
     this.state.food = clamp(this.state.food - 0.34 * diff.drainMult * season.foodDrain * step, 0, 100);
 
     const lowCount = [this.state.power, this.state.water, this.state.food].filter((v) => v < 25).length;
-    if (lowCount > 0) {
-      this.state.morale = clamp(this.state.morale - lowCount * 0.42 * diff.drainMult * step, 0, 100);
+    if (lowCount > 0 || this.reactorHazards.length > 0) {
+      const mDrain = (lowCount * 0.42 + this.reactorHazards.length * 0.2) * diff.drainMult * step;
+      this.state.morale = clamp(this.state.morale - mDrain, 0, 100);
     } else if (this.state.power > 65 && this.state.water > 65 && this.state.food > 65) {
       this.state.morale = clamp(this.state.morale + (0.14 + this._countBuilding("quarters") * 0.08) * step, 0, 100);
     }
@@ -675,6 +686,19 @@ export class ShelterSimulator {
     this.onUpdateProgress(this.getSummary());
     if (needsFullRender) this.render();
     else this._updateLiveBars();
+  }
+
+  _updateReactorBanner() {
+    const el = this.mount.querySelector("#sh-reactor-alert");
+    if (!el) return;
+    if (this.reactorHazards.length > 0 || this.reactorDamagedCount > 0) {
+      el.classList.remove("hidden");
+      el.innerHTML = `
+        <span>СВЯЗЬ С ЯРУСОМ -4: аварий контуров — ${this.reactorHazards.length}, повреждено узлов — ${this.reactorDamagedCount}. Повышенный расход ресурсов!</span>
+        ${this.onOpenReactor ? `<button type="button" class="sh-btn sh-btn-danger" data-sh-act="open-reactor">ОТКРЫТЬ ЩИТ РЕАКТОРА</button>` : ""}`;
+    } else {
+      el.classList.add("hidden");
+    }
   }
 
   _updateLiveBars() {
@@ -752,6 +776,9 @@ export class ShelterSimulator {
         this.onSound("switch");
         this.onOpenMapRoom(target.roomId, target.floorId);
       }
+    } else if (act === "open-reactor" && this.onOpenReactor) {
+      this.onSound("switch");
+      this.onOpenReactor();
     } else if (act === "reset") {
       this.state = this._defaultState(0);
       this._saveState();
@@ -880,6 +907,7 @@ export class ShelterSimulator {
       : "";
 
     this.mount.innerHTML = `
+      <div id="sh-reactor-alert" class="sh-reactor-alert hidden"></div>
       <div class="sh-top-bar">
         <div class="sh-meters">
           ${topMeters
@@ -935,6 +963,8 @@ export class ShelterSimulator {
         </aside>
       </div>
     `;
+
+    this._updateReactorBanner();
   }
 
   start() {
